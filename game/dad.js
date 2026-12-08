@@ -395,6 +395,7 @@ export function init(ctx) {
     function refreshHud() {
       if (!hudEl) return;
       var txt = '🎨 ' + save.paintballs + ' · 🪙 ' + save.coins;
+      if (typeof save.health === 'number' && save.health < 100) txt += ' · ❤️ ' + Math.max(0, Math.round(save.health)); /* T4: fall damage shows up here */
       /* JC-P4-02: the visit is VISIBLE now — a live countdown while
          waiting (play-test #6 had no HUD mention of DAD at all, so a
          dead timer and a running one looked identical). */

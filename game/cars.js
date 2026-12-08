@@ -13,6 +13,7 @@
    throws; in Node the logic runs with no meshes (scene optional). */
 import * as THREE from '/lib/three.module.min.js';
 import { carGeometries, carMaterials, makeCar, stepCar } from '/lib/city/city-car.js';
+import { impactDamage, vehicleHealthState, vehicleCapSpeed, vehicleRepairStep, applyVehicleDamage } from '/game/jeep.js?v=2'; /* T4: shared vehicle-health math (hosted in jeep.js) */
 
 var TAU = Math.PI * 2;
 var CAR_RADIUS = 1.4;          /* collision circle radius (m) */
@@ -186,6 +187,7 @@ export function applyCarSaveDefaults(save, half) {
       typeof s.heading === 'number' && isFinite(s.heading) &&
       Math.abs(s.x) <= h && Math.abs(s.z) <= h;
     if (!ok) save.cars[d.id] = { x: d.spawn.x, z: d.spawn.z, heading: d.spawn.heading };
+    if (typeof save.cars[d.id].health !== 'number' || !isFinite(save.cars[d.id].health)) save.cars[d.id].health = 100; /* T4 */
   });
   return save;
 }
@@ -340,7 +342,7 @@ function persist() {
     if (!CTX || !CTX.save) return;
     CTX.save.cars = {};
     S.cars.forEach(function (c) {
-      CTX.save.cars[c.def.id] = { x: c.state.x, z: c.state.z, heading: c.state.heading };
+      CTX.save.cars[c.def.id] = { x: c.state.x, z: c.state.z, heading: c.state.heading, health: c.state.health };
     });
     if (typeof CTX.persist === 'function') CTX.persist();
   } catch (e) { /* saving must never break driving */ }
@@ -408,7 +410,8 @@ function tryMount(car) {
     S.chase = null;
     S.persistT = 0;
     playSfx('car');
-    toast('\uD83D\uDE97 Driving the ' + car.def.name + ' \u2014 W/S gas, A/D steer, Shift turbo, Space brake, E to get out');
+    if (car.state.health <= 0) toast('\uD83D\uDD27 This car is WRECKED \u2014 it can only crawl. Take it back to where it parks and leave it there for the pit crew!');
+    else toast('\uD83D\uDE97 Driving the ' + car.def.name + ' \u2014 W/S gas, A/D steer, Shift turbo, Space brake, E to get out');
     if (S.hintEl) {
       S.hintEl.classList.add('show');
       setTimeout(function () { try { if (S.hintEl) S.hintEl.classList.remove('show'); } catch (e) { /* ignore */ } }, 6000);
@@ -456,6 +459,19 @@ function syncMeshes() {
     if (!c.group) return;
     c.group.position.set(c.state.x, 0, c.state.z);
     c.group.rotation.y = c.state.heading;
+    /* T4: smoke follows the damage state */
+    if (c.smoke) {
+      try {
+        var stt = vehicleHealthState(c.state.health);
+        var on = stt === 'smoking' || stt === 'wrecked';
+        c.smoke.visible = on;
+        if (on) {
+          var sc = (stt === 'wrecked' ? 1.5 : 1.05) + Math.sin(performance.now() / 140) * 0.15;
+          c.smoke.scale.set(sc, sc, 1);
+          c.smoke.material.opacity = stt === 'wrecked' ? 0.65 : 0.42;
+        }
+      } catch (e) { /* smoke is cosmetic */ }
+    }
   });
 }
 
@@ -492,7 +508,30 @@ export function update(dt, t) {
       };
       var others = [];
       for (i = 0; i < S.cars.length; i++) if (S.cars[i] !== car) others.push(S.cars[i].state);
+      var spdBefore = car.state.speed || 0;
+      var pxBefore = car.state.x, pzBefore = car.state.z;
       moveCar(car.state, inp, dt, car.def.spec, collidersNow(), halfNow(), others);
+      /* T4: vehicle damage — stepCar keeps its speed into a wall, so
+         compare wanted vs actual travel: a wall that eats the travel
+         also eats the speed (Jeep rule) and costs health. The damage
+         state then caps the top speed (wrecked = 2.2 m/s crawl). */
+      var wantedD = Math.abs(spdBefore) * dt;
+      var movedX = car.state.x - pxBefore, movedZ = car.state.z - pzBefore;
+      var gotD = Math.sqrt(movedX * movedX + movedZ * movedZ);
+      if (car.state.dmgCd > 0) car.state.dmgCd -= dt;
+      if (wantedD > 0.05 && gotD < wantedD * 0.4) {
+        car.state.speed *= 0.25;
+        var dmg = impactDamage(Math.abs(spdBefore), Math.abs(car.state.speed));
+        if (dmg > 0 && car.state.dmgCd <= 0) {
+          car.state.health = applyVehicleDamage(car.state.health, dmg);
+          car.state.dmgCd = 0.35; car.state.repairDone = false;
+          playSfx('splat');
+          toast('💥 Bump! The ' + car.def.name + ' took ' + dmg + ' damage — 🚗 ' + Math.round(car.state.health) + '%');
+          persist();
+        }
+      }
+      var cap = vehicleCapSpeed(car.state.health, (car.def.spec && car.def.spec.maxF) || 31);
+      if (Math.abs(car.state.speed) > cap) car.state.speed = Math.sign(car.state.speed) * cap;
       if (inp.turbo && !S.wasBoosting) playSfx('car');
       S.wasBoosting = inp.turbo;
       /* keep Jerica seated + hidden: the base step() still walks her
@@ -548,6 +587,22 @@ export function update(dt, t) {
       }
       S.nearest = best;
     }
+    /* T4: a car parked back at its own spawn spot gets repaired by
+       the pit crew over time (get out and leave it home). */
+    for (i = 0; i < S.cars.length; i++) {
+      car = S.cars[i];
+      if (car.state.health < 100) {
+        var rdx = car.state.x - car.def.spawn.x, rdz = car.state.z - car.def.spawn.z;
+        if (Math.sqrt(rdx * rdx + rdz * rdz) <= 3) {
+          car.state.health = vehicleRepairStep(car.state.health, dt);
+          if (car.state.health >= 100 && !car.state.repairDone) {
+            car.state.repairDone = true;
+            toast('🔧 The pit crew patched the ' + car.def.name + ' back to 100%!');
+            persist();
+          }
+        }
+      }
+    }
     if (S.nearest) {
       showPrompt(S.nearest);
       if (st.interact) { st.interact = false; tryMount(S.nearest); }
@@ -578,7 +633,9 @@ export function init(ctx) {
       var state = {
         x: s.x, z: s.z, heading: s.heading,
         speed: 0, steer: 0, wheelRot: 0, boost: def.spec.boostMax || 0,
-        radius: def.radius
+        radius: def.radius,
+        health: (typeof s.health === 'number' && isFinite(s.health)) ? s.health : 100, /* T4 */
+        dmgCd: 0, repairDone: false
       };
       var group = null;
       if (scene && THREE) {
@@ -593,7 +650,24 @@ export function init(ctx) {
           group = null;
         }
       }
-      S.cars.push({ def: def, group: group, state: state });
+      /* T4: damage smoke sprite (same canvas-gradient recipe as the
+         Jeep's), parked over the hood, shown when smoking/wrecked. */
+      var smoke = null;
+      if (group && THREE) {
+        try {
+          var _cv = document.createElement('canvas'); _cv.width = 64; _cv.height = 64;
+          var _cx = _cv.getContext('2d');
+          var _gr = _cx.createRadialGradient(32, 32, 4, 32, 32, 30);
+          _gr.addColorStop(0, 'rgba(72,72,80,0.85)');
+          _gr.addColorStop(1, 'rgba(72,72,80,0)');
+          _cx.fillStyle = _gr; _cx.fillRect(0, 0, 64, 64);
+          smoke = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(_cv), transparent: true, depthWrite: false }));
+          smoke.position.set(0, 1.1, 0.85);
+          smoke.visible = false;
+          group.add(smoke);
+        } catch (e) { smoke = null; }
+      }
+      S.cars.push({ def: def, group: group, state: state, smoke: smoke });
     });
     ensureDom();
     try {

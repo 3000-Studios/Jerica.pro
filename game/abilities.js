@@ -32,3 +32,20 @@ export function slideSpeedAt(tLeft) {
   var f = Math.max(0, Math.min(1, t / SLIDE_TIME));
   return SLIDE_END_SPEED + (SLIDE_START_SPEED - SLIDE_END_SPEED) * f;
 }
+
+/* ---------------- fall damage (JC-OVERHAUL T4) ----------------
+ * The Boss's rule: falls cost only a LITTLE health. Drops up to
+ * FALL_SAFE metres are free (hops, curbs, small ledges never hurt);
+ * past that the cost grows gently and is hard-capped at FALL_MAX_DMG,
+ * so even a skyscraper drop is a bruise, not a wipeout. step() also
+ * floors the result at 1 HP — a fall alone can never knock Jerica out;
+ * DAD's visits patch her back to full. */
+export var FALL_SAFE = 6.5;    /* metres of free fall */
+export var FALL_MIN_DMG = 4;   /* first damage step past the threshold */
+export var FALL_MAX_DMG = 10;  /* hard cap per fall */
+
+export function fallDamage(fallDist) {
+  var d = (typeof fallDist === 'number' && isFinite(fallDist)) ? fallDist : 0;
+  if (d <= FALL_SAFE) return 0;
+  return Math.min(FALL_MAX_DMG, Math.round(FALL_MIN_DMG + (d - FALL_SAFE) * 0.8));
+}

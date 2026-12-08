@@ -91,6 +91,46 @@ export function stepJeepKinematics(state, input, dt) {
   };
 }
 
+/* ---------------- vehicle health (JC-OVERHAUL T4) ----------------
+   Shared damage math for every drivable (the Jeep here, the P4 cars
+   in cars.js — they import these from this module). Pure, unit-tested
+   (tests/vehicle-health.test.mjs). Rules: gentle scrubs are free; a
+   real wall hit costs in proportion to the speed it ate, capped per
+   hit; a wreck still crawls (2.2 m/s) so it can always limp home to
+   its parking spot, where the pit crew repairs it over time. */
+export function impactDamage(speedBefore, speedAfter) {
+  var b = Math.abs(typeof speedBefore === 'number' && isFinite(speedBefore) ? speedBefore : 0);
+  var a = Math.abs(typeof speedAfter === 'number' && isFinite(speedAfter) ? speedAfter : 0);
+  var drop = b - a;
+  if (drop <= 3) return 0;
+  return Math.min(25, Math.round((drop - 3) * 2.2));
+}
+export function vehicleHealthState(h) {
+  var v = (typeof h === 'number' && isFinite(h)) ? h : 100;
+  if (v <= 0) return 'wrecked';
+  if (v <= 30) return 'smoking';
+  if (v <= 60) return 'dented';
+  return 'ok';
+}
+export function vehicleCapSpeed(h, baseMax) {
+  var st = vehicleHealthState(h);
+  var base = (typeof baseMax === 'number' && baseMax > 0) ? baseMax : 13;
+  if (st === 'wrecked') return 2.2;
+  if (st === 'smoking') return base * 0.55;
+  if (st === 'dented') return base * 0.85;
+  return base;
+}
+export function applyVehicleDamage(h, dmg) {
+  var v = (typeof h === 'number' && isFinite(h)) ? h : 100;
+  var d = (typeof dmg === 'number' && isFinite(dmg) && dmg > 0) ? dmg : 0;
+  return Math.max(0, Math.min(100, v - d));
+}
+export function vehicleRepairStep(h, dt) {
+  var v = (typeof h === 'number' && isFinite(h)) ? h : 100;
+  var t = (typeof dt === 'number' && isFinite(dt) && dt > 0) ? dt : 0;
+  return Math.min(100, v + 6 * t);
+}
+
 /* Circle vs AABB colliders, axis-separated (jerica-game resolveMove
    pattern, generalised radius). Pure — unit-tested. */
 export function resolveCircle(x, z, nx, nz, r, colliders) {
@@ -206,6 +246,7 @@ export function ensureJeepSave(save) {
   if (typeof j.x !== 'number') j.x = JEEP_CONFIG.PARK.x;
   if (typeof j.z !== 'number') j.z = JEEP_CONFIG.PARK.z;
   if (typeof j.heading !== 'number') j.heading = JEEP_CONFIG.PARK.heading;
+  if (typeof j.health !== 'number' || !isFinite(j.health)) j.health = 100; /* T4: vehicle damage */
   if (typeof j.raceBest !== 'number' && j.raceBest !== null) j.raceBest = null;
   if (typeof j.raceWins !== 'number') j.raceWins = 0;
   j.unlocked = true; /* the Jeep is Jerica's — parked and ready */
@@ -412,11 +453,69 @@ export function init(ctx) {
       } catch (e) { promptEl = null; raceBtn = null; }
     }
 
+    /* T4: damage smoke (canvas-gradient sprite over the hood, shown
+       when the Jeep is smoking/wrecked) + a health chip while driving. */
+    var smoke = null, healthEl = null;
+    try {
+      var _cv = document.createElement('canvas'); _cv.width = 64; _cv.height = 64;
+      var _cx = _cv.getContext('2d');
+      var _gr = _cx.createRadialGradient(32, 32, 4, 32, 32, 30);
+      _gr.addColorStop(0, 'rgba(72,72,80,0.85)');
+      _gr.addColorStop(1, 'rgba(72,72,80,0)');
+      _cx.fillStyle = _gr; _cx.fillRect(0, 0, 64, 64);
+      smoke = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(_cv), transparent: true, depthWrite: false }));
+      smoke.position.set(0, 1.3, 0.7);
+      smoke.visible = false;
+      jeep.add(smoke);
+    } catch (e) { smoke = null; }
+    if (hasDom) {
+      try {
+        healthEl = document.createElement('div');
+        healthEl.id = 'jeepHealth';
+        healthEl.style.cssText = 'position:fixed;left:14px;bottom:150px;z-index:20;display:none;background:rgba(10,16,34,.88);color:#fff;border:1px solid #ff9d5c;border-radius:999px;padding:7px 14px;font:700 14px/1.3 system-ui,sans-serif;pointer-events:none';
+        document.body.appendChild(healthEl);
+      } catch (e) { healthEl = null; }
+    }
+    function tickSmoke() {
+      if (!smoke) return;
+      try {
+        if (smoke.parent !== jeep) jeep.add(smoke); /* applyCustom rebuilds the mesh */
+        var stt = vehicleHealthState(js.health);
+        var on = stt === 'smoking' || stt === 'wrecked';
+        smoke.visible = on;
+        if (on) {
+          var sc = (stt === 'wrecked' ? 1.6 : 1.15) + Math.sin(S.age * 7) * 0.18;
+          smoke.scale.set(sc, sc, 1);
+          smoke.material.opacity = stt === 'wrecked' ? 0.65 : 0.42;
+        }
+      } catch (e) { /* smoke is cosmetic */ }
+    }
+    function tickHealthChip(show) {
+      if (!healthEl) return;
+      healthEl.style.display = show ? 'block' : 'none';
+      if (show) {
+        var stt = vehicleHealthState(js.health);
+        var txt = '🚙 Jeep ' + Math.round(js.health) + '%' +
+          (stt === 'wrecked' ? ' — WRECKED! Crawl to the plaza park spot 🔧' : stt === 'smoking' ? ' — smoking! 🔥' : stt === 'dented' ? ' — dented' : '');
+        if (healthEl._last !== txt) { healthEl._last = txt; healthEl.textContent = txt; }
+      }
+    }
+    function tickRepair(dt) {
+      if (js.health >= 100) return;
+      js.health = vehicleRepairStep(js.health, dt);
+      if (js.health >= 100 && !S.repairDone) {
+        S.repairDone = true;
+        say('🔧 The plaza pit crew patched the Jeep back to 100%!', 3000);
+        persist();
+      }
+    }
+
     var S = {
       driving: false,
       speed: 0, heading: js.heading,
       x: js.x, z: js.z,
       boostSfxT: 0, persistT: 0, age: 0,
+      dmgCd: 0, repairDone: js.health >= 100, /* T4: vehicle damage */
       race: { active: false, next: 0, t: 0, finished: false },
       camDistWas: null
     };
@@ -451,7 +550,8 @@ export function init(ctx) {
       setMode('drive');
       if (G.cam) { S.camDistWas = G.cam.dist; G.cam.dist = 9.5; }
       play('car');
-      say('🚙 Turbo Jeep! W/S drive · A/D steer · SHIFT = TURBO · E to hop out', 5000);
+      if (js.health <= 0) say('🔧 The Jeep is WRECKED — it can only crawl. Take it back to its plaza park spot and stop there to get it fixed!', 6000);
+      else say('🚙 Turbo Jeep! W/S drive · A/D steer · SHIFT = TURBO · E to hop out', 5000);
       return true;
     }
     function exit() {
@@ -532,6 +632,10 @@ export function init(ctx) {
           if (near) promptEl.textContent = '🚙 Hop in the Turbo Jeep — press E / tap USE';
         }
         if (raceBtn) raceBtn.style.display = 'none';
+        /* T4: parked at its plaza spot = the pit crew repairs it */
+        if (dist(S.x, S.z, JEEP_CONFIG.PARK.x, JEEP_CONFIG.PARK.z) <= 4.5) tickRepair(dt);
+        tickSmoke();
+        tickHealthChip(!!near && js.health < 100);
         if (near && st && st.interact) { st.interact = false; enter(); }
         return;
       }
@@ -561,6 +665,28 @@ export function init(ctx) {
       var got = Math.sqrt((S.x - beforeX) * (S.x - beforeX) + (S.z - beforeZ) * (S.z - beforeZ));
       S.speed = (wanted > 0.001 && got < wanted * 0.4) ? kin.speed * 0.25 : kin.speed;
       S.heading = kin.heading;
+
+      /* T4: vehicle damage — a wall hit that eats the speed costs
+         health (0.35 s between damage ticks), and the damage state
+         caps the top speed: dented 85%, smoking 55%, wrecked = a
+         2.2 m/s crawl so it can always limp home for repairs. */
+      if (S.dmgCd > 0) S.dmgCd -= dt;
+      if (wanted > 0.001 && got < wanted * 0.4) {
+        var dmg = impactDamage(Math.abs(kin.speed), Math.abs(kin.speed) * 0.25);
+        if (dmg > 0 && S.dmgCd <= 0) {
+          js.health = applyVehicleDamage(js.health, dmg);
+          S.dmgCd = 0.35; S.repairDone = false;
+          play('splat');
+          say('💥 Bump! The Jeep took ' + dmg + ' damage — 🚙 ' + Math.round(js.health) + '%', 2600);
+          persist();
+        }
+      }
+      var cap = vehicleCapSpeed(js.health, input.boost ? JEEP_CONFIG.BOOST_SPEED : JEEP_CONFIG.MAX_SPEED);
+      if (Math.abs(S.speed) > cap) S.speed = Math.sign(S.speed) * cap;
+      /* stopped at the park spot = pit repair, even while seated */
+      if (Math.abs(S.speed) < 0.5 && dist(S.x, S.z, JEEP_CONFIG.PARK.x, JEEP_CONFIG.PARK.z) <= 4.5) tickRepair(dt);
+      tickSmoke();
+      tickHealthChip(true);
 
       jeep.position.set(S.x, Math.abs(Math.sin(S.age * 11)) * (Math.abs(S.speed) > 1 ? 0.02 : 0), S.z);
       jeep.rotation.y = S.heading;
