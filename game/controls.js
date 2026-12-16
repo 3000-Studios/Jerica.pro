@@ -17,7 +17,7 @@
    for Node tests — this module touches no DOM at import time; every
    document access happens inside init()/apply() and is guarded. */
 
-import { normalizeScheme, nextScheme } from '../lib/jadon/jadon-touch.js?v=25';
+import { normalizeScheme, nextScheme } from '../lib/jadon/jadon-touch.js?v=26';
 
 export var SENS_MIN = 0.4;
 export var SENS_MAX = 2;

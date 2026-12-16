@@ -126,6 +126,59 @@ export var MISSION_DEFS = [
     pickupEmoji: '🧁',
     itemColor: '#ffb3d9',
     reward: 40
+  },
+  /* V26 upgrade wave — five kid-friendly missions (markers, rewards
+     and save come free from the data-driven engine above). */
+  {
+    id: 'luna-lost-kites', giver: 'luna', pattern: 'collect',
+    title: "Luna's Lost Kites",
+    text: 'The plaza breeze carried off five of Luna\'s rainbow kites! Catch them all before snack time!',
+    items: [
+      { x: -24, z: 14 }, { x: 18, z: 38 }, { x: -34, z: -8 },
+      { x: 30, z: -30 }, { x: -6, z: 44 }
+    ],
+    pickupLabel: 'kites', pickupEmoji: '🪁', itemColor: '#b78cff',
+    reward: 45
+  },
+  {
+    id: 'benny-book-delivery', giver: 'benny', pattern: 'deliver',
+    title: "Benny's Book Delivery",
+    text: 'Benny borrowed a storybook from the café reading nook. Pick it up, then bring it to the tower steps reading circle!',
+    target: { x: 20, z: 12, r: 2.6 },
+    targets: [{ x: 20, z: 12, r: 2.6 }, { x: 0, z: -16, r: 3 }],
+    pickupText: 'pick up the storybook at the café',
+    dropText: 'deliver the storybook to the tower steps',
+    reward: 40
+  },
+  {
+    id: 'coco-starfish-sweep', giver: 'coco', pattern: 'collect',
+    title: "Coco's Starfish Sweep",
+    text: 'Six friendly starfish washed up on Starlight Beach and need a lift back to the waterline. Scoop them all up!',
+    items: [
+      { x: -36, z: 78 }, { x: -10, z: 84 }, { x: 16, z: 76 },
+      { x: 38, z: 82 }, { x: 58, z: 70 }, { x: -54, z: 72 }
+    ],
+    pickupLabel: 'starfish', pickupEmoji: '⭐', itemColor: '#ff9e7a',
+    reward: 45
+  },
+  {
+    id: 'milo-rainbow-parade', giver: 'milo', pattern: 'escort',
+    title: "Milo's Rainbow Parade",
+    text: 'Milo is leading a tiny parade to Rainbow Row and needs a parade buddy. Walk with Milo — he will follow you!',
+    target: { x: 0, z: -76, r: 3.5 },
+    escortText: 'walk Milo to Rainbow Row',
+    reward: 50
+  },
+  {
+    id: 'tara-treat-trail', giver: 'tara', pattern: 'timed',
+    title: "Tara's Treat Trail",
+    text: 'Tara hid four treat rings around Dreamland and the plaza. Zoom through every ring before the timer runs out!',
+    targets: [
+      { x: -58, z: 8, r: 3.5 }, { x: -70, z: -34, r: 3.5 },
+      { x: -44, z: 24, r: 3.5 }, { x: -16, z: 24, r: 3.5 }
+    ],
+    seconds: 150,
+    reward: 55
   }
 ];
 
@@ -147,7 +200,13 @@ export var GIVERS = {
   /* JC-BUILD T5: one giver per new district — Fifi on the Dreamland
      midway, Nova inside her own house in the Rainbow Estates. */
   fifi: { name: 'Fifi', role: 'Dreamland fairground host', x: -70, z: -18, color: '#ff8fb0', hair: '#ffd21f', h: 1.45 },
-  nova: { name: 'Nova', role: 'Rainbow Estates neighbour', x: -13.5, z: -90.5, color: '#7fd4ff', hair: '#ff5da2', h: 1.5 }
+  nova: { name: 'Nova', role: 'Rainbow Estates neighbour', x: -13.5, z: -90.5, color: '#7fd4ff', hair: '#ff5da2', h: 1.5 },
+  /* V26 upgrade wave givers — open ground near their mission areas. */
+  luna: { name: 'Luna', role: 'kite maker', x: -20, z: 24, color: '#b78cff', hair: '#2a2a6a', h: 1.35 },
+  benny: { name: 'Benny', role: 'book buddy', x: 14, z: -24, color: '#7fe3b0', hair: '#5a3a1a', h: 1.3 },
+  coco: { name: 'Coco', role: 'beach helper', x: -22, z: 66, color: '#ff9e7a', hair: '#7a2a4a', h: 1.4 },
+  milo: { name: 'Milo', role: 'parade leader', x: -8, z: -52, color: '#ffd21f', hair: '#2a7a4a', h: 1.25 },
+  tara: { name: 'Tara', role: 'Dreamland baker', x: -54, z: -2, color: '#ff8fb0', hair: '#4a2a7a', h: 1.45 }
 };
 
 export var TALK_RANGE = 2.8;

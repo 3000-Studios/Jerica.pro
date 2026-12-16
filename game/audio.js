@@ -73,12 +73,14 @@ export var MUSIC_TRACKS = [
 
 export var SFX_NAMES = [
   'footstep', 'jump', 'coin', 'door', 'doorClose', 'ui', 'splat',
-  'car', 'jingle', 'dance', 'shoot', 'web', 'bark', 'phone', 'poof', 'checkpoint', 'horn'
+  'car', 'jingle', 'dance', 'shoot', 'web', 'bark', 'phone', 'poof', 'checkpoint', 'horn',
+  'bird', 'cricket', 'breeze', 'wave', 'splash', 'bounce', 'whoosh', 'thud', 'chime'
 ];
 
 /* Per-name minimum gap (ms) so a chatty caller (the puppy) can never
  * stack the same sound on top of itself. */
-var THROTTLE_MS = { bark: 300, ui: 60, phone: 150, checkpoint: 200, coin: 80 };
+var THROTTLE_MS = { bark: 300, ui: 60, phone: 150, checkpoint: 200, coin: 80,
+  bird: 900, cricket: 900, breeze: 1500, wave: 1600, splash: 260, bounce: 140, whoosh: 200, thud: 160, chime: 1200 };
 
 function trackName(url) {
   var base = String(url).split('/').pop() || url;
@@ -335,6 +337,40 @@ function createAudio(ctx) {
   SFX.horn = function () {
     tone({ f0: 370, dur: 0.28, type: 'square', vol: 0.10 });
     tone({ f0: 466, dur: 0.28, type: 'square', vol: 0.10 });
+  };
+  /* V26 ambient + move SFX — 100% procedural, mutable via sfxMuted. */
+  SFX.bird = function () {
+    tone({ f0: 2400, f1: 3200, dur: 0.12, type: 'sine', vol: 0.05 });
+    tone({ f0: 2900, f1: 2300, dur: 0.10, type: 'sine', vol: 0.045, delay: 0.14 });
+    tone({ f0: 2600, f1: 3400, dur: 0.09, type: 'sine', vol: 0.04, delay: 0.28 });
+  };
+  SFX.cricket = function () {
+    for (var i = 0; i < 4; i++) tone({ f0: 4200, dur: 0.05, type: 'sine', vol: 0.025, delay: i * 0.09 });
+  };
+  SFX.breeze = function () {
+    noise({ dur: 1.6, vol: 0.05, f0: 500, f1: 900, q: 0.6, type: 'bandpass' });
+  };
+  SFX.wave = function () {
+    noise({ dur: 1.9, vol: 0.09, f0: 700, f1: 240, q: 0.5, type: 'lowpass' });
+    noise({ dur: 1.2, vol: 0.04, f0: 1800, f1: 900, q: 0.7, delay: 0.25 });
+  };
+  SFX.splash = function () {
+    noise({ dur: 0.28, vol: 0.14, f0: 1600, f1: 500, q: 0.8 });
+    tone({ f0: 500, f1: 220, dur: 0.16, type: 'sine', vol: 0.06 });
+  };
+  SFX.bounce = function () {
+    tone({ f0: 300, f1: 640, dur: 0.16, type: 'sine', vol: 0.16 });
+  };
+  SFX.whoosh = function () {
+    noise({ dur: 0.32, vol: 0.16, f0: 600, f1: 2400, q: 1.4 });
+  };
+  SFX.thud = function () {
+    tone({ f0: 110, f1: 48, dur: 0.2, type: 'sine', vol: 0.3 });
+    noise({ dur: 0.12, vol: 0.12, f0: 320, type: 'lowpass' });
+  };
+  SFX.chime = function () {
+    tone({ f0: 1568, dur: 0.5, type: 'sine', vol: 0.05 });
+    tone({ f0: 2093, dur: 0.6, type: 'sine', vol: 0.04, delay: 0.16 });
   };
   SFX.dance = SFX.jingle;
   SFX.shoot = function () {

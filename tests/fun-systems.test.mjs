@@ -15,8 +15,8 @@ import { boardBonus, ensureBoardSave, BOARD_BONUS } from '../game/skateboard.js'
 import { eventReady, cooldownLeftSec, ensureEventSave, EVENT_COOLDOWN_MS } from '../game/lightup.js';
 
 /* ---------------- missions ---------------- */
-test('missions: 9 defs, every giver exists, all five patterns covered', () => {
-  assert.equal(MISSION_DEFS.length, 9);
+test('missions: 14 defs, every giver exists, all five patterns covered', () => {
+  assert.equal(MISSION_DEFS.length, 14);
   const patterns = new Set();
   for (const d of MISSION_DEFS) {
     assert.ok(GIVERS[d.giver], 'giver ' + d.giver + ' exists');

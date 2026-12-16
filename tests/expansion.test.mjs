@@ -81,7 +81,7 @@ test('district3: labels + shack interior', () => {
 
 /* ---------------- expansion missions ---------------- */
 test('missions T3: marla deliver + sandy collect are well-formed and reachable', () => {
-  assert.equal(MISSION_DEFS.length, 9);
+  assert.equal(MISSION_DEFS.length, 14);
   const marla = missionById('marla-parcel-delivery');
   assert.equal(marla.pattern, 'deliver');
   assert.equal(marla.giver, 'marla');

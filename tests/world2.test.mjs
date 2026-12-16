@@ -129,7 +129,7 @@ test('district5: labels + park', () => {
 
 /* ---------------- T5 expansion missions ---------------- */
 test('missions T5: fifi collect + nova cupcake rounds are well-formed and reachable', () => {
-  assert.equal(MISSION_DEFS.length, 9);
+  assert.equal(MISSION_DEFS.length, 14);
   const cols4 = buildDistrict4Colliders();
   const fifi = missionById('fifi-lost-balloons');
   assert.equal(fifi.pattern, 'collect');

@@ -106,6 +106,9 @@ body.playing .site-header, body.playing .site-footer, body.playing #start { disp
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   transition: opacity .35s ease; }
 #touch .tbtn { pointer-events: auto; transition: transform .08s ease, filter .08s ease, background .08s ease; }
+/* V26 forgiving buttons: invisible 7px hit halo around every touch
+   button — near-miss taps still land, visuals stay tiny. */
+#touch .tbtn::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
 #touch .tbtn.on { transform: scale(.92); filter: brightness(1.45); background: radial-gradient(circle at 34% 30%, rgba(255,255,255,.72), rgba(20,90,130,.68) 70%) !important; }
 #touch #stick { transition: border-color .12s ease, box-shadow .12s ease; }
 #touch #stick.sprint { border-color: rgba(182,255,66,.9) !important; box-shadow: 0 0 14px rgba(182,255,66,.55), inset 0 0 14px rgba(182,255,66,.22) !important; }
