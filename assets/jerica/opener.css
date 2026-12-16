@@ -347,3 +347,34 @@ input[type="range"]:focus-visible { outline: 2px solid var(--cyan); outline-offs
     transition-duration: .01ms !important;
   }
 }
+
+/* --- 3000 Studios itch.io store banner (homepage only) --------------------- */
+.store-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: linear-gradient(90deg, rgba(0,140,255,.92), rgba(157,77,255,.92) 55%, rgba(255,45,170,.92));
+  border-bottom: 1px solid rgba(0,245,255,.65);
+  box-shadow: 0 4px 24px rgba(0,0,0,.45), 0 0 22px rgba(0,140,255,.35);
+  color: var(--text);
+  font-size: clamp(13px, 2.6vw, 16px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .02em;
+  text-align: center;
+  text-decoration: none;
+  text-shadow: 0 1px 8px rgba(0,0,0,.55);
+}
+.store-banner:hover, .store-banner:focus-visible {
+  background: linear-gradient(90deg, rgba(0,140,255,1), rgba(157,77,255,1) 55%, rgba(255,45,170,1));
+  box-shadow: 0 4px 28px rgba(0,0,0,.5), 0 0 32px rgba(0,245,255,.55);
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
