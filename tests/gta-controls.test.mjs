@@ -138,6 +138,7 @@ test('GTA keyboard (PC): F enter/exit, V melee, Tab wheel, Shift sprint, Space j
   assert.equal(KEYMAP.r, 'reload');
   assert.equal(KEYMAP.e, 'interact', 'E stays as alt use');
   assert.equal(KEYMAP['1'], 'slot0', 'number keys still pick items (F no longer slot0)');
+  assert.equal(KEYMAP.h, 'horn'); assert.equal(KEYMAP.l, 'lights'); assert.equal(KEYMAP.n, 'radioNext');
 });
 
 test('GTA touch labels paint on the cluster; Room keeps wrestling labels', () => {
@@ -154,6 +155,10 @@ test('GTA touch labels paint on the cluster; Room keeps wrestling labels', () =>
   assert.equal(label('tHand'), 'HANDBRAKE');
   assert.equal(label('tGas'), 'GAS');
   assert.equal(label('tBrake'), 'BRAKE');
+  assert.equal(label('tHorn'), 'HORN');
+  assert.equal(label('tUse'), 'EXIT', 'Drive touch cluster has GTA Y EXIT');
+  assert.equal(h.byId.get('tUse').style.display, 'block', 'EXIT visible while driving');
+  assert.equal(h.byId.get('tUse').getAttribute('data-act'), 'interact');
   h.input.setTouchContext('Room');
   assert.equal(label('tUse'), 'GRAB', 'wrestling labels preserved');
   assert.equal(label('tCrouch'), 'SLAM');
@@ -190,4 +195,29 @@ test('frameFromState exposes look-behind/cinematic for the core camera', () => {
   assert.equal(f.pressed.melee, true);
   assert.ok(GTA_HELP_LINES.length >= 5);
   assert.ok(GTA_HELP_LINES.join(' ').includes('R3 look behind'));
+});
+
+test('GTA pad driving D-pad: L/R tap = radio station, hold = track, Up weather, Down headlights', () => {
+  const h = harness();
+  h.input.setMode('drive');
+  // Left tap -> radioPrev (not trackPrev)
+  h.press(PAD.LEFT); h.input.poll(1 / 60); h.tick(80); h.release(PAD.LEFT);
+  const lt = h.input.poll(1 / 60);
+  assert.equal(lt.radioPrev, true, 'D-pad Left tap = previous station');
+  assert.notEqual(lt.trackPrev, true);
+  // Left hold >=0.45s -> trackPrev, no radioPrev on release
+  h.press(PAD.LEFT); h.input.poll(1 / 60); h.tick(500);
+  assert.equal(h.input.poll(1 / 60).trackPrev, true, 'D-pad Left hold = previous track');
+  h.release(PAD.LEFT);
+  assert.notEqual(h.input.poll(1 / 60).radioPrev, true);
+  // Right tap -> radioNext; Up -> weather; Down -> lights
+  h.press(PAD.RIGHT); h.input.poll(1 / 60); h.tick(80); h.release(PAD.RIGHT);
+  assert.equal(h.input.poll(1 / 60).radioNext, true);
+  assert.equal(h.tap(PAD.UP).weather, true);
+  assert.equal(h.tap(PAD.DOWN).lights, true);
+  assert.deepEqual(CONTEXTS.Drive.interact, ['Y', 'F', 'EXIT']);
+  assert.equal(GTA_MAP.keyboard.L, 'Headlights');
+  assert.equal(GTA_MAP.keyboard.N, 'Radio next');
+  assert.equal(GTA_MAP.touch.EXIT, 'Exit vehicle (GTA Y)');
+  h.input.dispose();
 });

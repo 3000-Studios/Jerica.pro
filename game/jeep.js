@@ -334,8 +334,9 @@ export function buildJeep(T, opts) {
   flame.rotation.x = -Math.PI / 2;
   flame.visible = false;
   /* lights + bumper + spare tire on the back */
+  var headMat = new T.MeshStandardMaterial({ color: '#FFF6C8', emissive: '#FFE9A0', emissiveIntensity: 1.3, roughness: 0.3 });
   [-0.6, 0.6].forEach(function (sx) {
-    mesh(new T.SphereGeometry(0.09, 10, 8), new T.MeshStandardMaterial({ color: '#FFF6C8', emissive: '#FFE9A0', emissiveIntensity: 1.3, roughness: 0.3 }), sx, 0.92, 1.93, g, 'headlight');
+    mesh(new T.SphereGeometry(0.09, 10, 8), headMat, sx, 0.92, 1.93, g, 'headlight');
     mesh(new T.SphereGeometry(0.06, 8, 6), new T.MeshStandardMaterial({ color: '#FF3B30', emissive: '#FF3B30', emissiveIntensity: 0.8, roughness: 0.4 }), sx, 0.85, -1.78, g, 'taillight');
   });
   mesh(new T.BoxGeometry(1.9, 0.18, 0.14), chrome, 0, 0.42, 1.95, g, 'bumperF');
@@ -370,6 +371,7 @@ export function buildJeep(T, opts) {
   spare.rotation.x = Math.PI / 2; spare.position.set(0, 1.0, -1.86); spare.castShadow = true; g.add(spare);
   g.userData.wheels = wheels;
   g.userData.flame = flame;
+  g.userData.headMat = headMat;
   return g;
 }
 
@@ -517,7 +519,7 @@ export function init(ctx) {
       boostSfxT: 0, persistT: 0, age: 0,
       dmgCd: 0, repairDone: js.health >= 100, /* T4: vehicle damage */
       race: { active: false, next: 0, t: 0, finished: false },
-      camDistWas: null
+      camDistWas: null, lightsOn: true
     };
 
     /* Rebuild the Jeep mesh in place with the current saved custom
@@ -551,7 +553,7 @@ export function init(ctx) {
       if (G.cam) { S.camDistWas = G.cam.dist; G.cam.dist = 9.5; }
       play('car');
       if (js.health <= 0) say('🔧 The Jeep is WRECKED — it can only crawl. Take it back to its plaza park spot and stop there to get it fixed!', 6000);
-      else say('🚙 Turbo Jeep! W/S drive · A/D steer · SHIFT = TURBO · E to hop out', 5000);
+      else say('🚙 Turbo Jeep! W/S drive · A/D steer · SHIFT = TURBO · SPACE handbrake · F to hop out', 5000);
       return true;
     }
     function exit() {
@@ -648,6 +650,11 @@ export function init(ctx) {
         if (!S.race.active) raceBtn.textContent = '🏁 Start the plaza race';
       }
       if (st && st.interact) { st.interact = false; exit(); return; }
+      if (st && st.lights) { /* GTA D-pad Down / L: headlights */
+        st.lights = false; S.lightsOn = !S.lightsOn;
+        if (jeep.userData.headMat) jeep.userData.headMat.emissiveIntensity = S.lightsOn ? 1.3 : 0.05;
+        say(S.lightsOn ? '💡 Headlights on' : '💡 Headlights off', 1400);
+      }
       if (st && st.reload) { st.reload = false; toggleRace(); }
 
       var input = {

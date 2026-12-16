@@ -13,7 +13,7 @@
    throws; in Node the logic runs with no meshes (scene optional). */
 import * as THREE from '/lib/three.module.min.js';
 import { carGeometries, carMaterials, makeCar, stepCar } from '/lib/city/city-car.js';
-import { impactDamage, vehicleHealthState, vehicleCapSpeed, vehicleRepairStep, applyVehicleDamage } from '/game/jeep.js?v=17'; /* T4: shared vehicle-health math (hosted in jeep.js) */
+import { impactDamage, vehicleHealthState, vehicleCapSpeed, vehicleRepairStep, applyVehicleDamage } from '/game/jeep.js?v=25'; /* T4: shared vehicle-health math (hosted in jeep.js) */
 
 var TAU = Math.PI * 2;
 var CAR_RADIUS = 1.4;          /* collision circle radius (m) */
@@ -300,6 +300,7 @@ function buildCarMesh(THREE, def) {
     body.scale.y = 0.86;
     body.position.y = 0.05;
   }
+  group.userData.headMat = mats.head;
   group.traverse(function (o) { if (o.isMesh) o.receiveShadow = false; });
   return group;
 }
@@ -314,7 +315,7 @@ function defaultState() {
     driving: null,       /* runtime car record while driving */
     nearest: null,       /* car in prompt range while on foot */
     promptEl: null, hintEl: null, styleEl: null,
-    wasBoosting: false, persistT: 0,
+    wasBoosting: false, persistT: 0, lightsOn: true,
     chase: null,         /* smoothed chase-camera position */
     jericaHidden: false
   };
@@ -369,7 +370,7 @@ function ensureDom() {
     S.promptEl = p;
     var h = document.createElement('div');
     h.id = 'carsHint';
-    h.textContent = 'W/S drive \u00b7 A/D steer \u00b7 Shift turbo \u00b7 Space brake \u00b7 E get out';
+    h.textContent = 'W/S drive \u00b7 A/D steer \u00b7 Shift turbo \u00b7 Space handbrake \u00b7 F get out';
     document.body.appendChild(h);
     S.hintEl = h;
   } catch (e) { /* DOM is optional */ }
@@ -411,7 +412,7 @@ function tryMount(car) {
     S.persistT = 0;
     playSfx('car');
     if (car.state.health <= 0) toast('\uD83D\uDD27 This car is WRECKED \u2014 it can only crawl. Take it back to where it parks and leave it there for the pit crew!');
-    else toast('\uD83D\uDE97 Driving the ' + car.def.name + ' \u2014 W/S gas, A/D steer, Shift turbo, Space brake, E to get out');
+    else toast('\uD83D\uDE97 Driving the ' + car.def.name + ' \u2014 W/S gas, A/D steer, Shift turbo, Space handbrake, F to get out');
     if (S.hintEl) {
       S.hintEl.classList.add('show');
       setTimeout(function () { try { if (S.hintEl) S.hintEl.classList.remove('show'); } catch (e) { /* ignore */ } }, 6000);
@@ -494,6 +495,11 @@ export function update(dt, t) {
       car = S.driving;
       /* E (interact edge) gets out — consume it so DAD/phone never double-fire */
       if (st.interact) { st.interact = false; tryExit(); return; }
+      if (st.lights) { /* GTA D-pad Down / L: headlights */
+        st.lights = false; S.lightsOn = !S.lightsOn;
+        if (car.group && car.group.userData.headMat) car.group.userData.headMat.emissiveIntensity = S.lightsOn ? 0.6 : 0.03;
+        toast(S.lightsOn ? '💡 Headlights on' : '💡 Headlights off');
+      }
       /* drive input: W/S throttle, A/D steer (D = turn right — steer
          sign is negated; see derivation in the code comments below),
          Shift turbo (Jeep), Space brake. Touch GAS/BRAKE already fold
@@ -502,9 +508,9 @@ export function update(dt, t) {
       var inp = {
         throttle: clamp(st.moveY || 0, -1, 1),
         steer: clamp(-(st.moveX || 0), -1, 1),
-        brake: !!(st.handbrakeHeld || st.brake),
+        brake: false, /* LT/S/BRAKE already fold into throttle (brake/reverse) */
         turbo: !!st.boost,
-        handbrake: false
+        handbrake: !!st.handbrakeHeld /* GTA A/Space/HANDBRAKE: hard stop + drift steering */
       };
       var others = [];
       for (i = 0; i < S.cars.length; i++) if (S.cars[i] !== car) others.push(S.cars[i].state);

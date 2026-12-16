@@ -58,7 +58,7 @@ export var CONTEXTS = {
             map: ['View', 'M'], menu: ['Menu', 'Escape'] },
   Drive:  { steer: ['LS', 'A/D', 'stick'], look: ['RS', 'mouse', 'drag'],
             gas: ['RT', 'W', 'GAS'], brake: ['LT', 'S', 'BRAKE'],
-            handbrake: ['A', 'Space', 'HANDBRAKE'], interact: ['Y', 'F', 'ENTER'],
+            handbrake: ['A', 'Space', 'HANDBRAKE'], interact: ['Y', 'F', 'EXIT'],
             cinematic: ['B'], horn: ['L3', 'H', 'HORN'], lookBehind: ['R3'],
             boost: ['RB', 'Shift', 'TURBO'],
             radioPrev: ['DpadLeft'], radioNext: ['DpadRight', 'N'],
@@ -91,7 +91,7 @@ export var GTA_MAP = {
     WASD: 'Move / drive', Mouse: 'Camera', Shift: 'Sprint / turbo', Space: 'Jump / handbrake',
     F: 'Enter / exit vehicle', E: 'Use (alt)', V: 'Melee', J: 'Punch', K: 'Kick',
     'Right click': 'Aim / ADS', 'Left click': 'Fire', Tab: 'Weapon wheel', '1/2/3': 'Items',
-    C: 'Crouch / slide', R: 'Reload', Q: 'Call dog', B: 'Dance', M: 'Map', H: 'Horn'
+    C: 'Crouch / slide', R: 'Reload', Q: 'Call dog', B: 'Dance', M: 'Map', H: 'Horn', L: 'Headlights', N: 'Radio next'
   },
   touch: {
     'Left stick': 'Move (push far = sprint)', 'Drag screen': 'Camera',
@@ -99,7 +99,7 @@ export var GTA_MAP = {
     'PUNCH/KICK': 'Melee (GTA B)', AIM: 'Aim/ADS (GTA LT)', FIRE: 'Fire (GTA RT)',
     ITEMS: 'Weapon wheel (GTA LB)', 'ZIP!': 'Context/gadget (GTA RB)',
     CROUCH: 'Crouch (GTA L3)', GAS: 'Accelerate (GTA RT)', BRAKE: 'Brake/reverse (GTA LT)',
-    HANDBRAKE: 'Handbrake (GTA A)'
+    HANDBRAKE: 'Handbrake (GTA A)', HORN: 'Horn (GTA L3)', EXIT: 'Exit vehicle (GTA Y)'
   }
 };
 
@@ -340,9 +340,8 @@ export function frameFromState(st, opts) {
       jump: !!st.jumpHeld, crouch: !!st.crouchHeld, sprint: !!(st.sprint || st.sprintTap),
       fire: !!st.fireHeld, aim: !!st.aimHeld, interact: !!st.interactHeld,
       gadget: !!st.gadgetHeld, grenade: !!st.grenadeHeld,
-      /* GTA R3 look-behind / drive-B cinematic: clean flags for the
-         core camera (jerica-game.js) to consume — see
-         docs/CONTROLS-GTA.md "Parent wiring". */
+      /* GTA R3 look-behind / drive-B cinematic: consumed by the core
+         camera in jerica-game.js step() (yaw flip / slow orbit). */
       lookBehind: !!st.lookBehindHeld, cinematic: !!st.cinematicHeld,
       handbrake: !!st.handbrakeHeld, boost: !!st.boost
     },

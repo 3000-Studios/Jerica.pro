@@ -58,7 +58,7 @@ Source of truth in code:
 | RB | Turbo |
 | L3 | Horn |
 | R3 | Look behind |
-| D-pad Left/Right | Radio station (hold Right = next track) |
+| D-pad Left/Right | Radio station prev/next (tap); hold = prev/next track |
 | D-pad Up | Weather |
 | D-pad Down | Headlights |
 
@@ -81,7 +81,8 @@ Left stick move (push far = sprint) · drag open screen = camera
 SPRINT (GTA A) · JUMP (GTA X) · ENTER (GTA Y) · PUNCH/KICK melee
 (GTA B) · AIM (GTA LT) · FIRE (GTA RT) · ITEMS weapon wheel
 (GTA LB) · ZIP! context/gadget (GTA RB) · CROUCH (GTA L3) ·
-GAS (GTA RT) · BRAKE (GTA LT) · HANDBRAKE (GTA A) · HORN (GTA L3).
+GAS (GTA RT) · BRAKE (GTA LT) · HANDBRAKE (GTA A) · HORN (GTA L3) ·
+EXIT (GTA Y, Drive context only — ENTER on foot).
 
 Room (wrestling) context keeps its labels: GRAB / STRIKE / SLAM /
 THROW / JUMP / SPRINT, on the same GTA buttons (Y/B/L3/K/X/A).
@@ -121,16 +122,20 @@ the `dadtown` spelling) on receive, arriving still driving with
 speed carried. (Bridge/handoff implementation lives outside the
 input lane; this note is the format contract.)
 
-## Parent wiring (jerica-game.js — not in input lane)
+## Consumers (verified V25, 2026-12-16 GTA-driving audit)
 
-Look-behind and cinematic are exposed as clean held flags but the
-core camera does not consume them yet. In `step()`, after
-`var st = G.input.poll();` and the `sanitizeLook` block
-(~line 2696), the parent should flip the orbit yaw while held,
-e.g. compute the camera from `G.cam.yaw + (st.lookBehindHeld ?
-Math.PI : 0)` at the camera-placement call (do not mutate
-`G.cam.yaw`, so releasing R3 snaps back), and optionally orbit
-slowly while `st.cinematicHeld` in drive mode. Also update the
-stale comment near line 2713 ("Pad: A jump / B crouch / L3 sprint
-latch") to the GTA layout, and bump `?v=` for jadon-input.js,
-input-layer.js and controls.js importers.
+- Look-behind / cinematic ARE consumed: `jerica-game.js` `step()`
+  computes `_camYaw = G.cam.yaw + (st.lookBehindHeld ? Math.PI : 0)
+  + (st.cinematicHeld ? Math.sin(t * 0.35) * 0.9 : 0)` without
+  mutating `G.cam.yaw` (release snaps back).
+- Radio (D-pad L/R tap station, hold track; N next): consumed in
+  `step()` against `ctx.audio.music.next()/prev()`.
+- Horn (L3/H/touch HORN): `ctx.audio.play('horn')` in `step()`.
+- Weather (D-pad Up driving): toggles rain via
+  `ctx.graphics.setRain()` in `step()`.
+- Headlights (D-pad Down/L): consumed by the driven vehicle module
+  (`game/jeep.js`, `game/cars.js`) toggling its headlamp emissive.
+- RB is Turbo (game-specific; GTA V RB drive-by/context is not
+  implemented — on foot RB is the ZIP! gadget). LB is an extra
+  handbrake alt. D-pad Up weather / Down headlights are
+  game-specific assignments on GTA-shaped buttons.

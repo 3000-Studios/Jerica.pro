@@ -17,7 +17,7 @@
    for Node tests — this module touches no DOM at import time; every
    document access happens inside init()/apply() and is guarded. */
 
-import { normalizeScheme, nextScheme } from '../lib/jadon/jadon-touch.js';
+import { normalizeScheme, nextScheme } from '../lib/jadon/jadon-touch.js?v=25';
 
 export var SENS_MIN = 0.4;
 export var SENS_MAX = 2;
@@ -35,9 +35,9 @@ export var GTA_HELP_LINES = [
   '🎮 On foot: LS move · RS camera · A sprint · X jump · Y enter/exit · B melee (hold aiming = reload)',
   'LT aim/ADS · RT fire · LB weapon wheel (hold = paint grenade) · RB gadget · L3 crouch · R3 look behind',
   'D-pad: Up dance · Down call dog · Left weather · Right time of day · View map · Menu help',
-  '🚗 Driving: RT gas · LT brake/reverse · A handbrake · Y exit · L3 horn · R3 look behind · RB turbo',
+  '🚗 Driving: RT gas · LT brake/reverse · A handbrake · Y exit · B cinematic · L3 horn · R3 look behind · RB turbo · D-pad L/R radio, Up weather, Down headlights',
   '⌨️ WASD move · Shift sprint · Space jump · F enter/exit · V melee · Tab weapon wheel · C crouch · R reload',
-  '📱 Touch: left stick move · drag to look · SPRINT/JUMP/ENTER/PUNCH/AIM/FIRE/ITEMS/CROUCH · GAS/BRAKE/HANDBRAKE'
+  '📱 Touch: left stick move · drag to look · SPRINT/JUMP/ENTER/PUNCH/AIM/FIRE/ITEMS/CROUCH · GAS/BRAKE/HANDBRAKE/HORN/EXIT'
 ];
 
 var S = null; /* module state, created by init() */

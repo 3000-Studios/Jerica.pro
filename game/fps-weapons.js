@@ -27,7 +27,7 @@
 import {
   frameFromState, createContextStack, loadSettings, playHaptic,
   createLookAccel, lookScale, AIM_ASSIST
-} from './input-layer.js?v=24';
+} from './input-layer.js?v=25';
 import { WEAPONS, weaponById, buildWeaponModel } from './weapons.js?v=21';
 
 export var EQUIP_TIME_S = 0.28;    /* camera/viewmodel raise */

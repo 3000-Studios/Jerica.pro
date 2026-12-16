@@ -73,7 +73,7 @@ export var MUSIC_TRACKS = [
 
 export var SFX_NAMES = [
   'footstep', 'jump', 'coin', 'door', 'doorClose', 'ui', 'splat',
-  'car', 'jingle', 'dance', 'shoot', 'web', 'bark', 'phone', 'poof', 'checkpoint'
+  'car', 'jingle', 'dance', 'shoot', 'web', 'bark', 'phone', 'poof', 'checkpoint', 'horn'
 ];
 
 /* Per-name minimum gap (ms) so a chatty caller (the puppy) can never
@@ -114,6 +114,7 @@ function silentApi() {
     music: {
       toggleMute: function () { return false; },
       next: function () {},
+      prev: function () {},
       start: function () {},
       currentTrack: function () { return null; },
       setVolume: function () { return 0; },
@@ -331,6 +332,10 @@ function createAudio(ctx) {
      'dance' is DAD's dance jingle (same recipe as 'jingle'), 'shoot' is
      the paintball launch pop. Without these, dad.js play('dance') /
      play('shoot') were silent no-ops. */
+  SFX.horn = function () {
+    tone({ f0: 370, dur: 0.28, type: 'square', vol: 0.10 });
+    tone({ f0: 466, dur: 0.28, type: 'square', vol: 0.10 });
+  };
   SFX.dance = SFX.jingle;
   SFX.shoot = function () {
     noise({ dur: 0.12, vol: 0.20, f0: 500, f1: 1800, q: 1.5 });
@@ -417,6 +422,11 @@ function createAudio(ctx) {
     if (deckPos >= deck.length) shuffleDeck();
     playDeckPos();
   }
+  function prevTrack() {
+    if (!deck.length) shuffleDeck();
+    deckPos = deckPos > 0 ? deckPos - 1 : deck.length - 1;
+    playDeckPos();
+  }
 
   function startMusic() {
     if (musicStarted) return;
@@ -465,6 +475,7 @@ function createAudio(ctx) {
     music: {
       toggleMute: toggleMute,
       next: function () { try { nextTrack(); } catch (err) {} },
+      prev: function () { try { prevTrack(); } catch (err) {} },
       start: function () { try { unlock(); } catch (err) {} },
       currentTrack: function () {
         if (!deck.length || deckPos >= deck.length) return null;
