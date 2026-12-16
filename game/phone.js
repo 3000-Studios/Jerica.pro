@@ -943,17 +943,27 @@ function renderSettingsTab() {
   if (!ctl) layoutBtn.disabled = true;
   _content.appendChild(layoutBtn);
   if (!ctl) _content.appendChild(note('Controls settings are not loaded yet — controls.js publishes ctx.controls (control scheme, look sensitivity, button size, see-through and layout).'));
-  /* MEGA CoD ADS hold/toggle (mega.js settings row). */
-  var _mega = (_ctx && _ctx.mega) || null;
-  if (_mega && typeof _mega.settingsRows === 'function') {
+  /* MEGA CoD ADS hold/toggle (mega.js settings row) + V27 perfection
+     accessibility rows. Row value + hint render too (V27 bug fix:
+     the ADS Hold/Toggle value was silently dropped before). */
+  function renderSettingsRows(owner) {
+    if (!owner || typeof owner.settingsRows !== 'function') return;
     try {
-      _mega.settingsRows().forEach(function (row) {
-        _content.appendChild(bigBtn(row.label, '', function () {
+      owner.settingsRows().forEach(function (row) {
+        var label = row.label + (row.value ? ': ' + row.value : '') + ' — tap to change';
+        _content.appendChild(bigBtn(label, '', function () {
           try { toast(row.onToggle()); } catch (e) { /* ignore */ }
           renderTab();
         }));
+        if (row.hint) _content.appendChild(note(row.hint));
       });
-    } catch (e) { /* ADS row is best-effort */ }
+    } catch (e) { /* settings rows are best-effort */ }
+  }
+  renderSettingsRows((_ctx && _ctx.mega) || null);
+  _content.appendChild(h3('♿ Accessibility'));
+  renderSettingsRows((_ctx && _ctx.a11y) || null);
+  if (!(_ctx && _ctx.a11y)) {
+    _content.appendChild(note('Accessibility settings are loading — reduce motion, marker shapes and big HUD text live here.'));
   }
   /* Day cycle (JC-BUILD T1) — graphics.js setDayCycle, persisted in save.graphics. */
   var gfx = (_ctx && _ctx.graphics) || null;

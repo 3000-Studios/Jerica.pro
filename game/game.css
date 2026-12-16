@@ -42,10 +42,10 @@ body.playing .site-header, body.playing .site-footer, body.playing #start { disp
 .hud--tr { top: .75rem; right: .75rem; }
 .hud--bc { bottom: .75rem; left: 50%; transform: translateX(-50%); }
 .hud--hidden .hud--tl, .hud--hidden .hud--tr, .hud--hidden .hud--bc { display: none; }
-.objective { background: rgba(8, 11, 22, .78); border: 2px solid #ff5da2; color: #ffe9f6; border-radius: 12px; padding: .5rem .8rem; font-weight: 800; max-width: min(78vw, 430px); backdrop-filter: blur(3px); }
+.objective { background: rgba(8, 11, 22, .88); /* V27 contrast */ border: 2px solid #ff5da2; color: #ffe9f6; border-radius: 12px; padding: .5rem .8rem; font-weight: 800; max-width: min(78vw, 430px); backdrop-filter: blur(3px); }
 .objective.done { border-color: #b6ff42; color: #eaffd0; }
-.where { background: rgba(8, 11, 22, .6); color: #cfe8ff; border-radius: 999px; padding: .25rem .7rem; font-size: .85rem; font-weight: 700; }
-.hbtn { background: rgba(8, 11, 22, .78); color: #f4f8ff; border: 2px solid #00f5ff; border-radius: 999px; padding: .45rem .9rem; font: 800 .9rem system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(3px); }
+.where { background: rgba(8, 11, 22, .82); /* V27 contrast */ color: #cfe8ff; border-radius: 999px; padding: .25rem .7rem; font-size: .85rem; font-weight: 700; }
+.hbtn { background: rgba(8, 11, 22, .88); color: #f4f8ff; border: 2px solid #00f5ff; border-radius: 999px; padding: .45rem .9rem; min-height: 44px; min-width: 44px; /* V27 min target */ font: 800 .9rem system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(3px); }
 .hbtn--exit { border-color: #ff365e; }
 .hudbtn { position: absolute; z-index: 30; top: 3.4rem; right: .75rem; }
 /* JC-P4-03 (HUD fix, play-test #7 defect #1): #hudBtn, #jerica-phonebtn
@@ -84,10 +84,10 @@ body.playing .site-header, body.playing .site-footer, body.playing #start { disp
 .hudbtn { background: rgba(8, 11, 22, .88); box-shadow: 0 1px 8px rgba(0, 0, 0, .65); }
 #webBtn { top: 340px !important; }
 #dadFireBtn { top: 420px !important; }
-#hint span { background: rgba(8, 11, 22, .6); color: #dfe9ff; border-radius: 999px; padding: .3rem .8rem; font-size: .85rem; white-space: nowrap; }
+#hint span { background: rgba(8, 11, 22, .82); /* V27 contrast */ color: #dfe9ff; border-radius: 999px; padding: .3rem .8rem; font-size: .85rem; white-space: nowrap; }
 #hint kbd, .panel kbd { background: #1b2340; border: 1px solid #4a5a8a; border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; font: 700 .85em system-ui, sans-serif; }
 
-.toast { position: absolute; z-index: 25; top: 4.5rem; left: 50%; transform: translateX(-50%); background: rgba(8, 11, 22, .85); border: 2px solid #b6ff42; color: #eaffd0; border-radius: 12px; padding: .6rem 1rem; font-weight: 800; text-align: center; max-width: 92vw; }
+.toast { position: absolute; z-index: 25; top: 4.5rem; left: 50%; transform: translateX(-50%); background: rgba(8, 11, 22, .9); white-space: pre-line; /* V27 reward two-liner */ border: 2px solid #b6ff42; color: #eaffd0; border-radius: 12px; padding: .6rem 1rem; font-weight: 800; text-align: center; max-width: 92vw; }
 
 /* ---- help panel ---- */
 .panel { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(4, 6, 16, .72); padding: 1rem; }
@@ -96,7 +96,7 @@ body.playing .site-header, body.playing .site-footer, body.playing #start { disp
 .panel__box h2 { margin: 0 0 .5rem; }
 .panel__box h3 { margin: .9rem 0 .25rem; }
 .panel__box p { margin: .3rem 0; line-height: 1.5; }
-.panel__note { color: #b9c4e8; font-size: .92rem; }
+.panel__note { color: #c3cdef; /* V27 contrast */ font-size: .92rem; }
 .panel__row { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .9rem; }
 
 /* ---- touch ---- */
@@ -248,11 +248,11 @@ background:#1c1c34;color:#dfe6ff;font-size:14px;font-weight:600;cursor:pointer;p
 border:1px solid #8ef1ff;background:#12303c;color:#dffaff;font-size:15px;font-weight:700;cursor:pointer}
 #jerica-phone .ph-btn.pink{border-color:#ff7fd4;background:#3a1630;color:#ffd7ef}
 #jerica-phone .ph-btn:disabled{opacity:.45;cursor:default}
-#jerica-phone .ph-note{color:#aab3d6;font-size:13px;margin:8px 0}
+#jerica-phone .ph-note{color:#bcc6ea; /* V27 contrast */font-size:13px;margin:8px 0}
 #jerica-phone .ph-host{min-height:120px}
 #jerica-phone .ph-host:empty::after{content:"Loading…";color:#aab3d6}
 #jerica-phone canvas{width:100%;height:auto;display:block;border-radius:12px;border:1px solid #3a3a5e;background:#0a0a1a}
-#jerica-phone .ph-legend{font-size:13px;color:#aab3d6;margin-top:8px}
+#jerica-phone .ph-legend{font-size:13px;color:#bcc6ea;margin-top:8px}
 #jerica-phone .ph-legend b{color:#f4f8ff}
 /* JC-P4-03: deleted the old margin-left rule on #jerica-phonebtn — it
    was spacing for the button's old home in the .hud--tr flex row. The
@@ -329,13 +329,40 @@ box-shadow:0 12px 40px rgba(0,0,0,.55);z-index:60;padding:14px;}
 #jerica-phone .lg-dad{color:#ff9f43}
 
 /* JC-P4-02 integration: shop counter panel styles (moved verbatim from shops.js ensureCss — the live CSP style-src 'self' refuses injected <style>). */
-.jshopcounter{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;width:min(92vw,430px);max-height:82vh;overflow:auto;background:#fff;border:4px solid #ff5da2;border-radius:20px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);font-family:system-ui,sans-serif;color:#140410}.jshopcounter h2{margin:0 0 2px;font-size:22px}.jshopcounter .sc-sub{margin:0 0 10px;color:#666;font-size:14px}.jshopcounter .sc-coins{background:#ff5da2;color:#fff;border-radius:999px;padding:6px 12px;font-weight:700;display:inline-block;margin-bottom:10px}.jshopcounter .sc-item{display:flex;gap:10px;align-items:center;border:1px solid #eee;border-radius:12px;padding:8px;margin-bottom:8px}.jshopcounter .sc-emoji{font-size:28px}.jshopcounter .sc-name{font-weight:700}.jshopcounter .sc-desc{font-size:13px;color:#666}.jshopcounter .sc-buy{margin-left:auto;min-width:76px;padding:8px 10px;border-radius:999px;border:0;background:#ff5da2;color:#fff;font-weight:700;cursor:pointer}.jshopcounter .sc-buy:disabled{background:#ccc;cursor:default}.jshopcounter .sc-msg{min-height:20px;font-weight:700;color:#c2185b;margin:6px 0}.jshopcounter .sc-close{width:100%;padding:10px;border-radius:999px;border:0;background:#eee;font-weight:700;cursor:pointer}
+.jshopcounter{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;width:min(92vw,430px);max-height:82vh;overflow:auto;background:#fff;border:4px solid #ff5da2;border-radius:20px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);font-family:system-ui,sans-serif;color:#140410}.jshopcounter h2{margin:0 0 2px;font-size:22px}.jshopcounter .sc-sub{margin:0 0 10px;color:#666;font-size:14px}.jshopcounter .sc-coins{background:#ff5da2;color:#fff;border-radius:999px;padding:6px 12px;font-weight:700;display:inline-block;margin-bottom:10px}.jshopcounter .sc-item{display:flex;gap:10px;align-items:center;border:1px solid #eee;border-radius:12px;padding:8px;margin-bottom:8px}.jshopcounter .sc-emoji{font-size:28px}.jshopcounter .sc-name{font-weight:700}.jshopcounter .sc-desc{font-size:13px;color:#666}.jshopcounter .sc-buy{margin-left:auto;min-width:76px;min-height:44px;padding:8px 10px;border-radius:999px;border:0;background:#ff5da2;color:#fff;font-weight:700;cursor:pointer}.jshopcounter .sc-buy:disabled{background:#ccc;cursor:default}.jshopcounter .sc-msg{min-height:20px;font-weight:700;color:#c2185b;margin:6px 0}.jshopcounter .sc-close{width:100%;min-height:44px;padding:10px;border-radius:999px;border:0;background:#eee;font-weight:700;cursor:pointer}
 
 /* JC-P4-02 integration: life-missions list styles (moved verbatim from missions-life.js ensureCss). */
-.jmissions{font-family:system-ui,sans-serif;color:#140410}.jmissions .jm-row{border:1px solid #eee;border-radius:12px;padding:8px 10px;margin-bottom:8px;background:#fff}.jmissions .jm-row.done{background:#e8ffe8;border-color:#7fd47f}.jmissions .jm-title{font-weight:700}.jmissions .jm-text{font-size:13px;color:#555;margin:2px 0}.jmissions .jm-meta{font-size:13px;font-weight:700;color:#c2185b}.jmissions .jm-bar{height:8px;border-radius:99px;background:#eee;overflow:hidden;margin-top:4px}.jmissions .jm-fill{height:100%;background:#ff5da2}#missionsLifePanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;width:min(92vw,430px);max-height:82vh;overflow:auto;background:#fff;border:4px solid #ff5da2;border-radius:20px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.45)}#missionsLifePanel h2{margin:0 0 10px;font-size:22px;font-family:system-ui,sans-serif}#missionsLifePanel .jm-close{width:100%;padding:10px;border-radius:999px;border:0;background:#eee;font-weight:700;cursor:pointer;margin-top:6px}
+.jmissions{font-family:system-ui,sans-serif;color:#140410}.jmissions .jm-row{border:1px solid #eee;border-radius:12px;padding:8px 10px;margin-bottom:8px;background:#fff}.jmissions .jm-row.done{background:#e8ffe8;border-color:#7fd47f}.jmissions .jm-title{font-weight:700}.jmissions .jm-text{font-size:13px;color:#555;margin:2px 0}.jmissions .jm-meta{font-size:13px;font-weight:700;color:#c2185b}.jmissions .jm-bar{height:8px;border-radius:99px;background:#eee;overflow:hidden;margin-top:4px}.jmissions .jm-fill{height:100%;background:#ff5da2}#missionsLifePanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;width:min(92vw,430px);max-height:82vh;overflow:auto;background:#fff;border:4px solid #ff5da2;border-radius:20px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.45)}#missionsLifePanel h2{margin:0 0 10px;font-size:22px;font-family:system-ui,sans-serif}#missionsLifePanel .jm-close{width:100%;min-height:44px;padding:10px;border-radius:999px;border:0;background:#eee;font-weight:700;cursor:pointer;margin-top:6px}
 
 /* JC-P4-02 integration: Friends panel styles (moved verbatim from multiplayer.js ensureStyle). */
-#jerica-friends{position:fixed;right:12px;bottom:76px;width:300px;max-width:calc(100vw - 24px);background:#14142b;color:#f4f8ff;border:2px solid #ff5da2;border-radius:16px;padding:14px;z-index:60;font-family:inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}#jerica-friends h2{margin:0 0 8px;font-size:18px;color:#ff8ad2}#jerica-friends .fr-status{margin:0 0 10px;font-size:14px;line-height:1.4}#jerica-friends .fr-code{font-size:28px;letter-spacing:4px;text-align:center;background:#0a0a1a;border:1px dashed #ff5da2;border-radius:10px;padding:8px;margin:8px 0;cursor:pointer}#jerica-friends label{display:block;font-size:13px;margin:8px 0 4px;color:#cfd6ff}#jerica-friends select,#jerica-friends input{width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid #3a3a5e;background:#0a0a1a;color:#f4f8ff;font-size:15px}#jerica-friends .fr-swatches{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}#jerica-friends .fr-sw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}#jerica-friends .fr-sw.on{border-color:#fff;transform:scale(1.15)}#jerica-friends .fr-row{display:flex;gap:8px;margin-top:10px}#jerica-friends .fr-btn{flex:1;padding:10px;border-radius:12px;border:0;font-size:15px;font-weight:700;cursor:pointer}#jerica-friends .fr-btn.go{background:#ff5da2;color:#140410}#jerica-friends .fr-btn.ghost{background:#23234a;color:#f4f8ff}#jerica-friends .fr-note{font-size:12px;color:#9aa3c7;margin:10px 0 0;line-height:1.4}#jerica-friends .fr-close{position:absolute;top:8px;right:10px;background:none;border:0;color:#9aa3c7;font-size:18px;cursor:pointer}
+#jerica-friends{position:fixed;right:12px;bottom:76px;width:300px;max-width:calc(100vw - 24px);background:#14142b;color:#f4f8ff;border:2px solid #ff5da2;border-radius:16px;padding:14px;z-index:60;font-family:inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}#jerica-friends h2{margin:0 0 8px;font-size:18px;color:#ff8ad2}#jerica-friends .fr-status{margin:0 0 10px;font-size:14px;line-height:1.4}#jerica-friends .fr-code{font-size:28px;letter-spacing:4px;text-align:center;background:#0a0a1a;border:1px dashed #ff5da2;border-radius:10px;padding:8px;margin:8px 0;cursor:pointer}#jerica-friends label{display:block;font-size:13px;margin:8px 0 4px;color:#cfd6ff}#jerica-friends select,#jerica-friends input{width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid #3a3a5e;background:#0a0a1a;color:#f4f8ff;font-size:15px}#jerica-friends .fr-swatches{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}#jerica-friends .fr-sw{width:36px;height:36px; /* V27 min target (was 26) */border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}#jerica-friends .fr-sw.on{border-color:#fff;transform:scale(1.15)}#jerica-friends .fr-row{display:flex;gap:8px;margin-top:10px}#jerica-friends .fr-btn{flex:1;padding:10px;border-radius:12px;border:0;font-size:15px;font-weight:700;cursor:pointer}#jerica-friends .fr-btn.go{background:#ff5da2;color:#140410}#jerica-friends .fr-btn.ghost{background:#23234a;color:#f4f8ff}#jerica-friends .fr-note{font-size:12px;color:#bcc6ea;margin:10px 0 0;line-height:1.4}#jerica-friends .fr-close{position:absolute;top:4px;right:6px;min-width:44px;min-height:44px;background:none;border:0;color:#bcc6ea;font-size:18px;cursor:pointer}
 
 /* JC-P4-02 rebase: cars drive-prompt styles (moved verbatim from cars.js ensureDom). The live CSP style-src 'self' refuses injected <style> elements, so the prompt/hint were unstyled — same bug class as the dialogs. */
 #carsPrompt{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:40;display:none;padding:10px 18px;border-radius:999px;border:2px solid #ff5da2;background:rgba(8,11,22,.88);color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.5);white-space:nowrap}#carsPrompt.show{display:block}#carsHint{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:40;display:none;padding:8px 14px;border-radius:999px;background:rgba(8,11,22,.75);color:#cfe6ff;font:600 13px system-ui,sans-serif;pointer-events:none;white-space:nowrap}#carsHint.show{display:block}
+
+/* ---- V27 perfection: accessibility ---- */
+/* Visible keyboard focus on every game control. */
+.app button:focus-visible, .panel button:focus-visible,
+#jerica-phone button:focus-visible, .jshop-root button:focus-visible,
+.jcustom-root button:focus-visible {
+  outline: 3px solid #ffd21f; outline-offset: 2px;
+}
+/* Reduce motion (Phone → Settings → Accessibility, or the OS
+   prefers-reduced-motion preference on first run): calm all CSS
+   animation/transition in the game shell. 3D-side calming (clouds,
+   birds, marker bob, tumble, fireflies) is in the JS modules. */
+body.reduce-motion .loader__dot { animation: none; }
+body.reduce-motion .loader, body.reduce-motion #touch,
+body.reduce-motion #touch .tbtn, body.reduce-motion .toast {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader__dot { animation: none; }
+  .loader, #touch, #touch .tbtn { transition: none !important; }
+}
+/* Big HUD text option. */
+body.big-text .objective { font-size: 1.18rem; }
+body.big-text .where { font-size: 1rem; }
+body.big-text #hint span { font-size: 1rem; }
+body.big-text .toast { font-size: 1.15rem; }
+body.big-text .hbtn { font-size: 1.02rem; }

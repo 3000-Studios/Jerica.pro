@@ -28,7 +28,11 @@
    via ctx.setObjective; the Jeep race (jeep.js) may borrow that line
    while it runs — missions never overwrite it mid-race.
    Self-contained like the other feature modules: THREE comes from
-   ctx, every DOM access guarded, init() never throws. */
+   ctx, every DOM access guarded, init() never throws.
+   V27 perfection: colourblind-safe shape+colour markers, clearer
+   reward feedback, per-frame allocation cuts (cached giver keys,
+   scratch player pos, one active-giver lookup per frame). */
+import { markerStyle, rewardFeedback, progressFeedback } from './perfection.js';
 
 export var MISSION_DEFS = [
   {
@@ -387,8 +391,14 @@ export function init(ctx) {
     function play(name) { try { if (ctx.audio && ctx.audio.play) ctx.audio.play(name); } catch (e) {} }
     function say(msg, msDur) { try { if (ctx.toast) ctx.toast(msg, msDur); } catch (e) {} }
     function persist() { try { if (ctx.persist) ctx.persist(); } catch (e) {} }
+    var _pp = { x: 0, z: 24, y: 0 }; /* scratch — step() allocates nothing */
     function playerPos() {
-      return G.player ? { x: G.player.x, z: G.player.z, y: G.player.y || 0 } : { x: 0, z: 24, y: 0 };
+      if (G.player) { _pp.x = G.player.x; _pp.z = G.player.z; _pp.y = G.player.y || 0; }
+      else { _pp.x = 0; _pp.z = 24; _pp.y = 0; }
+      return _pp;
+    }
+    function a11y() {
+      try { return (ctx.a11y && ctx.a11y.get) ? ctx.a11y.get() : null; } catch (e) { return null; }
     }
     function dist(ax, az, bx, bz) { var dx = ax - bx, dz = az - bz; return Math.sqrt(dx * dx + dz * dz); }
 
@@ -420,6 +430,26 @@ export function init(ctx) {
         beam.position.y = 7;
         beam.name = 'mission-target-beam';
         ring.add(beam);
+        /* V27 colourblind-safe marker: a distinct 3D shape floats over
+           the ring per mission pattern (diamond/square/triangle/star),
+           so the marker reads by shape, not colour alone. Geometry is
+           swapped from a cached set; material colour follows the
+           Okabe-Ito marker palette (perfection.markerStyle). */
+        var shapeMat = new T.MeshBasicMaterial({ color: 0xffd21f, fog: false });
+        var shapeMesh = new T.Mesh(new T.OctahedronGeometry(0.85), shapeMat);
+        shapeMesh.position.y = 3.4;
+        shapeMesh.name = 'mission-target-shape';
+        ring.add(shapeMesh);
+        ring.userData.shapeMesh = shapeMesh;
+        ring.userData.shapeMat = shapeMat;
+        ring.userData.beamMat = beamMat;
+        ring.userData.shapeGeos = {
+          ring: new T.TorusGeometry(0.7, 0.22, 10, 20),
+          diamond: new T.OctahedronGeometry(0.85),
+          square: new T.BoxGeometry(1.15, 1.15, 1.15),
+          triangle: new T.ConeGeometry(0.95, 1.5, 3),
+          star: new T.IcosahedronGeometry(0.82, 0) /* faceted star-ball, distinct from collect diamond */
+        };
         scene.add(ring);
       }
     } catch (e) { ring = null; }
@@ -473,7 +503,7 @@ export function init(ctx) {
       var def = ms.active ? missionById(ms.active) : null;
       if (def) {
         var p = ms.progress;
-        var txt = def.title + ' — ';
+        var txt = markerStyle(def.pattern).glyph + ' ' + def.title + ' — ';
         if (def.pattern === 'collect') txt += (def.pickupLabel || 'stars') + ' found: ' + (p.count || 0) + '/' + def.items.length;
         else if (def.pattern === 'timed') {
           var tgt = targetFor(def, p);
@@ -507,7 +537,7 @@ export function init(ctx) {
       ms.active = def.id;
       ms.progress = freshProgress(def);
       if (def.pattern === 'collect') spawnStars(def);
-      play('jingle');
+      play('sparkle'); /* V27: brief cue; 'jingle' is DAD's 7 s dance loop */
       say('⭐ Mission started: ' + def.title + ' — ' + def.text, 6000);
       refreshObjective(); applyObjective();
       persist();
@@ -525,8 +555,17 @@ export function init(ctx) {
       ms.active = null; ms.progress = null;
       clearStars();
       if (ring) ring.visible = false;
-      play('coin'); play('jingle');
-      say('✅ ' + def.title + ' complete! +' + reward + ' coins', 5000);
+      play('coin'); play('fanfare');
+      /* V27 clearer reward feedback: earned + balance + book progress
+         + who to talk to next, for every one of the 14 missions. */
+      var nextDef = null;
+      try { nextDef = storyOffer(ms, save) || nextMission(ms); } catch (e) { nextDef = null; }
+      var fb = rewardFeedback(def, {
+        balance: save.coins, completed: ms.completed.length,
+        total: MISSION_DEFS.length,
+        nextGiver: nextDef && GIVERS[nextDef.giver] ? GIVERS[nextDef.giver].name : null
+      });
+      say(fb.toast, 6000);
       refreshObjective();
       try { if (ctx.setObjective && !raceActive()) ctx.setObjective(def.title + ' — complete! +' + reward + ' coins', true); } catch (e) {}
       desiredObjective = null; /* let the completion line sit, then refresh takes over */
@@ -554,7 +593,8 @@ export function init(ctx) {
       refreshObjective();
     })();
 
-    var S = { nearGiver: null, escortFig: null, age: 0 };
+    var S = { nearGiver: null, escortFig: null, age: 0, markerPattern: null };
+    var giverKeys = Object.keys(GIVERS); /* cached: no per-frame Object.keys */
 
     /* JC-BUILD T4: the offer for one giver — the current story link
        first (it is the campaign's next beat), then the next free-roam
@@ -594,20 +634,23 @@ export function init(ctx) {
       var pp = playerPos();
       var st = (G.input && G.input.state) || null;
 
-      /* labels always face the camera */
-      Object.keys(figures).forEach(function (k) {
+      /* labels always face the camera (one active-giver lookup/frame) */
+      var activeDef0 = ms.active ? missionById(ms.active) : null;
+      var activeGiver = activeDef0 ? activeDef0.giver : null;
+      giverKeys.forEach(function (k) {
         var f = figures[k];
-        if (f && f.userData.label && G.camera) {
+        if (!f) return;
+        if (f.userData.label && G.camera) {
           try { f.userData.label.quaternion.copy(G.camera.quaternion); } catch (e) {}
         }
-        if (f && k !== (ms.active && missionById(ms.active) && missionById(ms.active).giver)) {
+        if (k !== activeGiver) {
           f.position.y = Math.abs(Math.sin(S.age * 2 + k.length)) * 0.03; /* idle bob */
         }
       });
 
       /* proximity + talk prompt */
       var near = null;
-      Object.keys(GIVERS).forEach(function (k) {
+      giverKeys.forEach(function (k) {
         var f = figures[k];
         var fx = f ? f.position.x : GIVERS[k].x, fz = f ? f.position.z : GIVERS[k].z;
         if (dist(pp.x, pp.z, fx, fz) <= TALK_RANGE) near = k;
@@ -647,16 +690,21 @@ export function init(ctx) {
       if (def && ms.progress) {
         var p = ms.progress;
         if (def.pattern === 'collect') {
+          var rmStars = !!(a11y() && a11y().reduceMotion);
           stars.forEach(function (s) {
             if (s.taken) return;
-            s.mesh.rotation.y += dt * 2.4;
-            s.mesh.position.y = 0.95 + Math.sin(S.age * 3 + s.x) * 0.12;
+            if (!rmStars) {
+              s.mesh.rotation.y += dt * 2.4;
+              s.mesh.position.y = 0.95 + Math.sin(S.age * 3 + s.x) * 0.12;
+            }
             if (dist(pp.x, pp.z, s.x, s.z) <= 1.5) {
               s.taken = true; s.mesh.visible = false;
-              play('coin');
+              play('coin'); play('sparkle');
               var adv = advanceProgress(def, p, 'collect');
               ms.progress = adv.progress;
-              say((def.pickupEmoji || '⭐') + ' ' + (def.pickupLabel ? def.pickupLabel.replace(/s$/, '') : 'Star') + ' ' + adv.progress.count + '/' + def.items.length + '!');
+              say(progressFeedback(def.pickupEmoji || '⭐',
+                def.pickupLabel ? def.pickupLabel.replace(/s$/, '') : 'Star',
+                adv.progress.count, def.items.length));
               if (adv.done) complete(def); else { refreshObjective(); applyObjective(); persist(); }
             }
           });
@@ -665,7 +713,31 @@ export function init(ctx) {
           if (ring && tgt) {
             ring.visible = true;
             ring.position.x = tgt.x; ring.position.z = tgt.z;
-            if (ringMat) ringMat.opacity = 0.65 + Math.sin(S.age * 4) * 0.25;
+            var a11 = a11y();
+            var rm = !!(a11 && a11.reduceMotion);
+            if (ringMat) ringMat.opacity = rm ? 0.85 : 0.65 + Math.sin(S.age * 4) * 0.25;
+            /* V27 marker style: colour + shape per pattern (cached swap) */
+            if (S.markerPattern !== def.pattern) {
+              S.markerPattern = def.pattern;
+              var mst = markerStyle(def.pattern);
+              try {
+                if (ringMat) ringMat.color.setHex(mst.color);
+                if (ring.userData.beamMat) ring.userData.beamMat.color.setHex(mst.color);
+                if (ring.userData.shapeMat) ring.userData.shapeMat.color.setHex(mst.color);
+                if (ring.userData.shapeMesh && ring.userData.shapeGeos[mst.shape]) {
+                  ring.userData.shapeMesh.geometry = ring.userData.shapeGeos[mst.shape];
+                }
+              } catch (e) { /* marker styling is cosmetic */ }
+            }
+            if (ring.userData.shapeMesh) {
+              ring.userData.shapeMesh.visible = !(a11 && a11.markerShapes === false);
+              if (!rm) {
+                ring.userData.shapeMesh.rotation.y += dt * 1.8;
+                ring.userData.shapeMesh.position.y = 3.4 + Math.sin(S.age * 2.6) * 0.28;
+              } else {
+                ring.userData.shapeMesh.position.y = 3.4;
+              }
+            }
           } else if (ring) ring.visible = false;
 
           if (def.pattern === 'timed') {

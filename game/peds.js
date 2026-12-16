@@ -28,7 +28,9 @@
    init self-registers update() via ctx.registerUpdate — do NOT register
    it a second time in the hook. $0. */
 import { buildPerson } from '/lib/jadon/jadon-characters.js';
-import { residentProfile, residentAppearance, dialogueFor, reactionFor, canGreet } from './residents.js';
+import { residentProfile, residentAppearance, dialogueFor, canGreet,
+         GREET_RANGE, STEP_ASIDE_RANGE } from './residents.js';
+import { idleVariety, applyIdleVariety, cornerPause, shouldPose } from './perfection.js';
 import { gaitPose, turnStepPose, speedTo01, phaseRate, blinkAmount, applyGait } from './gait.js';
 
 /* ---------------- shared city grid (Phase A, all workers agree) -------- */
@@ -154,7 +156,8 @@ function makeWalker(scene, loop, seed, stagger) {
     phase: rng() * Math.PI * 2,
     heading: loop.segs[seg].heading,
     standing: false, seed: seed, profile: residentProfile(seed),
-    pauseT: 0, lastGreetMs: 0, talkTurn: 0, dodgeX: 0, dodgeZ: 0
+    pauseT: 0, lastGreetMs: 0, talkTurn: 0, dodgeX: 0, dodgeZ: 0,
+    lap: 0, idleKind: 'corner'
   };
 }
 
@@ -171,8 +174,16 @@ function makeChatter(scene, spot, seed, which) {
     group: group, pivots: pivots, hipY: pivots.hips ? pivots.hips.position.y : 0,
     loop: null, seg: 0, segS: 0, speed: 0, phase: 0,
     heading: group.rotation.y, standing: true, seed: seed, profile: residentProfile(seed),
-    pauseT: 0, lastGreetMs: 0, talkTurn: 0, dodgeX: 0, dodgeZ: 0
+    pauseT: 0, lastGreetMs: 0, talkTurn: 0, dodgeX: 0, dodgeZ: 0,
+    lap: 0, idleKind: 'chat'
   };
+}
+/* V27 perf: greet range is a pure function of the cached profile, so
+   compute it once per ped instead of rebuilding the profile (RNG +
+   object) for all 44 residents every frame via reactionFor(). */
+function cacheGreetRange(ped) {
+  ped.greetRange = GREET_RANGE * (0.75 + ped.profile.friendliness * 0.5);
+  return ped;
 }
 
 /* Realistic gait (mega 2026-12-16): shared game/gait.js math —
@@ -181,6 +192,7 @@ function makeChatter(scene, spot, seed, which) {
    by ground speed (phaseRate) so feet plant instead of skating.
    Scratch poses are module-level: update() allocates nothing. */
 var GAIT_SCRATCH = {};
+var IDLE_SCRATCH = {}; /* V27 idle-variety scratch */
 var TURN_SCRATCH = {};
 
 function blink(ped, t) {
@@ -204,12 +216,15 @@ function poseWalk(ped, dt, t) {
 /* Idle: breathing + weight shift + look-around + blink. If the ped
    is turning in place (greet turn), feet shuffle via turnStepPose
    instead of statue-rotating. turnRate: rad/s of heading change. */
-function poseIdle(ped, t, turnRate) {
+function poseIdle(ped, t, turnRate, variety) {
   var pose = gaitPose(0, 0, t + ped.seed, GAIT_SCRATCH);
   applyGait(ped.pivots, pose, {
     hipY: ped.hipY, hipX: 0,
     headYawExtra: Math.sin(t * 0.45 + ped.seed * 1.7) * 0.2
   });
+  /* V27 idle variety: stretch / phone-check / wave / bounce / look,
+     deterministic per seed so neighbours never sync up. */
+  if (variety) applyIdleVariety(ped.pivots, idleVariety(ped.seed, t, IDLE_SCRATCH), t, ped.seed);
   if (turnRate) {
     var ts = turnStepPose(turnRate, t + ped.seed, TURN_SCRATCH);
     if (ts.active) {
@@ -243,17 +258,17 @@ export function init(ctx) {
     /* 3 walkers on every district block loop */
     for (i = 0; i < loops.length; i++) {
       for (j = 0; j < PEDS_PER_BLOCK_LOOP; j++) {
-        peds.push(makeWalker(scene, loops[i], seed++, (j + 0.5) / PEDS_PER_BLOCK_LOOP));
+        peds.push(cacheGreetRange(makeWalker(scene, loops[i], seed++, (j + 0.5) / PEDS_PER_BLOCK_LOOP)));
       }
     }
     /* 4 walkers on the plaza loop */
     for (j = 0; j < PEDS_PLAZA_LOOP; j++) {
-      peds.push(makeWalker(scene, plaza, seed++, (j + 0.5) / PEDS_PLAZA_LOOP));
+      peds.push(cacheGreetRange(makeWalker(scene, plaza, seed++, (j + 0.5) / PEDS_PLAZA_LOOP)));
     }
     /* 2 chatting pairs standing on the plaza */
     for (i = 0; i < CHAT_SPOTS.length; i++) {
-      peds.push(makeChatter(scene, CHAT_SPOTS[i], seed++, 0));
-      peds.push(makeChatter(scene, CHAT_SPOTS[i], seed++, 1));
+      peds.push(cacheGreetRange(makeChatter(scene, CHAT_SPOTS[i], seed++, 0)));
+      peds.push(cacheGreetRange(makeChatter(scene, CHAT_SPOTS[i], seed++, 1)));
     }
     state = { peds: peds, loops: loops, plaza: plaza, ctx: ctx, lastGlobalGreetMs: 0 };
     if (typeof ctx.registerUpdate === 'function') {
@@ -278,16 +293,27 @@ export function update(dt, t) {
   var i, ped, loop, seg;
   var player = (state.ctx && state.ctx.G) ? state.ctx.G.player : null;
   var nowMs = Date.now();
+  var pSpeed = player ? Math.sqrt((player.vx || 0) * (player.vx || 0) +
+                                 (player.vz || 0) * (player.vz || 0)) : 0;
+  var reduceMotion = false;
+  try {
+    reduceMotion = !!(state.ctx.a11y && state.ctx.a11y.get &&
+                      state.ctx.a11y.get().reduceMotion);
+  } catch (e) { reduceMotion = false; }
   for (i = 0; i < peds.length; i++) {
     ped = peds[i];
     /* Residents react to Jerica: greet (pause + face + line) in friendly
        range, step aside when she is about to walk through them. */
+    var distSq = 0; /* no player known -> pose everyone (old behaviour) */
     if (player && isFinite(player.x) && isFinite(player.z)) {
       var dx = ped.group.position.x - player.x;
       var dz = ped.group.position.z - player.z;
-      var dist = Math.sqrt(dx * dx + dz * dz);
-      var pSpeed = Math.sqrt((player.vx || 0) * (player.vx || 0) + (player.vz || 0) * (player.vz || 0));
-      var react = reactionFor(ped.seed, dist, pSpeed).action;
+      distSq = dx * dx + dz * dz;
+      var dist = Math.sqrt(distSq);
+      /* same rules as residents.reactionFor, on the cached greetRange */
+      var dodgeRange = STEP_ASIDE_RANGE + Math.min(1.2, pSpeed * 0.18);
+      var react = dist <= dodgeRange ? 'step-aside'
+                : dist <= (ped.greetRange || GREET_RANGE) ? 'greet' : 'ignore';
       if (react === 'step-aside' && dist > 0.01) {
         ped.dodgeX = (dx / dist) * 0.9;
         ped.dodgeZ = (dz / dist) * 0.9;
@@ -296,7 +322,7 @@ export function update(dt, t) {
           ped.lastGreetMs = nowMs; state.lastGlobalGreetMs = nowMs;
         }
       } else if (react === 'greet' && canGreet(nowMs, ped.lastGreetMs, state.lastGlobalGreetMs)) {
-        ped.pauseT = 2.4;
+        ped.pauseT = 2.4; ped.idleKind = 'greet';
         ped.heading = Math.atan2(player.x - ped.group.position.x, player.z - ped.group.position.z);
         /* rotation eases in the pause branch (turn-in-place stepping) */
         if (state.ctx.toast) {
@@ -308,6 +334,9 @@ export function update(dt, t) {
     }
     ped.dodgeX *= Math.max(0, 1 - 2.2 * dt);
     ped.dodgeZ *= Math.max(0, 1 - 2.2 * dt);
+    /* V27 perf: gait posing is invisible beyond POSE_CULL_DIST, so far
+       residents keep moving but skip pose/blink work entirely. */
+    var pose = shouldPose(distSq);
     if (ped.pauseT > 0) {
       ped.pauseT -= dt;
       ped.group.position.x += ped.dodgeX * dt * 2;
@@ -315,19 +344,31 @@ export function update(dt, t) {
       var turnDiff = wrapAngle(ped.heading - ped.group.rotation.y);
       var turnStep = turnDiff * Math.min(1, 5 * dt);
       ped.group.rotation.y += turnStep;
-      poseIdle(ped, t || 0, dt > 0 ? turnStep / dt : 0);
+      if (pose) poseIdle(ped, t || 0, dt > 0 ? turnStep / dt : 0,
+                         !reduceMotion && ped.idleKind !== 'greet');
       continue;
     }
     if (ped.standing) {
       ped.group.position.x += ped.dodgeX * dt * 2;
       ped.group.position.z += ped.dodgeZ * dt * 2;
-      poseIdle(ped, t || 0, 0); continue;
+      if (pose) poseIdle(ped, t || 0, 0, !reduceMotion);
+      continue;
     }
     loop = ped.loop;
     ped.segS += ped.speed * dt;
     while (ped.segS >= loop.segs[ped.seg].len) {
       ped.segS -= loop.segs[ped.seg].len;
       ped.seg = (ped.seg + 1) % loop.segs.length;
+      if (ped.seg === 0) ped.lap++;
+      /* V27 routine depth: sometimes stop at the corner to look
+         around / stretch / check a phone instead of marching on. */
+      if (!reduceMotion && ped.pauseT <= 0) {
+        var cp = cornerPause(ped.seed, ped.lap, ped.seg);
+        if (cp > 0) {
+          ped.pauseT = cp; ped.idleKind = 'corner';
+          ped.heading = loop.segs[ped.seg].heading;
+        }
+      }
     }
     seg = loop.segs[ped.seg];
     ped.group.position.set(
@@ -339,6 +380,7 @@ export function update(dt, t) {
     var diff = wrapAngle(seg.heading - ped.heading);
     ped.heading += diff * Math.min(1, 4 * dt);
     ped.group.rotation.y = ped.heading;
-    poseWalk(ped, dt, t || 0);
+    if (pose) poseWalk(ped, dt, t || 0);
+    else ped.phase += phaseRate(ped.speed) * dt; /* keep feet in sync on return */
   }
 }

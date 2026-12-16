@@ -19,6 +19,7 @@
    (Node-testable); THREE/DOM only inside init, all guarded. */
 import { gaitPose, applyGait, speedTo01, phaseRate, blinkAmount } from './gait.js';
 import { residentAppearance } from './residents.js';
+import { idleVariety, applyIdleVariety, routineSchedule, shouldPose } from './perfection.js';
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function num(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
@@ -263,6 +264,8 @@ export function ensureUpgradeSave(save) {
 
 /* ================= LIVE INIT ================= */
 var GAIT = {};
+var SCHED_SCRATCH = {}; /* V27: reused per civilian, no per-frame alloc */
+var IDLE_SCRATCH = {};
 export function init(ctx) {
   try {
     if (!ctx || !ctx.G || !ctx.THREE) return null;
@@ -412,7 +415,7 @@ export function init(ctx) {
 
     /* ---- live state ---- */
     var S = {
-      t: 0, ambientT: 3, vaultCd: 0, climbToastT: 0, swimToastT: 0,
+      t: 0, ambientT: 3, vaultCd: 0, climbToastT: 0, swimToastT: 0, skyAcc: 1,
       tumbleT: 0, tumbleDur: 0, tumbleTurns: 0, prevVy: 0, prevGrounded: true,
       susp: {}, lastCarSpeed: {}, greetCd: 0
     };
@@ -453,22 +456,34 @@ export function init(ctx) {
       try {
         if (ctx.graphics && ctx.graphics.getDayTime) dayT = ctx.graphics.getDayTime();
       } catch (e) { /* default */ }
-      var pal = skyPalette(dayT);
+      /* V27 perf: the day cycle moves slowly — refresh the palette at
+         ~4 Hz instead of allocating a palette object every frame.
+         The dome still follows the camera every frame. */
+      S.skyAcc += dt;
+      if (S.skyAcc >= 0.25) {
+        S.skyAcc = 0;
+        var pal = skyPalette(dayT);
+        try {
+          skyMat.uniforms.top.value.setHex(pal.top);
+          skyMat.uniforms.horizon.value.setHex(pal.horizon);
+          cloudMat.color.setHex(pal.cloud);
+        } catch (e) { /* sky is cosmetic */ }
+      }
+      try { if (G.camera) sky.position.copy(G.camera.position); } catch (e) {}
+      var reduceMotion = false;
       try {
-        skyMat.uniforms.top.value.setHex(pal.top);
-        skyMat.uniforms.horizon.value.setHex(pal.horizon);
-        cloudMat.color.setHex(pal.cloud);
-        if (G.camera) sky.position.copy(G.camera.position);
-      } catch (e) { /* sky is cosmetic */ }
+        reduceMotion = !!(ctx.a11y && ctx.a11y.get && ctx.a11y.get().reduceMotion);
+      } catch (e) { reduceMotion = false; }
+      var drift = reduceMotion ? 0.25 : 1; /* calm sky in reduce-motion */
       clouds.forEach(function (c, i) {
-        c.position.x += dt * (1.1 + (i % 3) * 0.4);
+        c.position.x += dt * drift * (1.1 + (i % 3) * 0.4);
         if (c.position.x > 520) c.position.x = -520;
       });
       birds.forEach(function (b, i) {
-        b.position.x += dt * 7;
-        b.position.y += Math.sin(S.t * 2 + i) * dt * 1.4;
+        b.position.x += dt * 7 * drift;
+        if (!reduceMotion) b.position.y += Math.sin(S.t * 2 + i) * dt * 1.4;
         if (b.position.x > 320) b.position.x = -320;
-        var flap = Math.sin(S.t * 9 + i * 1.7) * 0.55;
+        var flap = Math.sin(S.t * 9 + i * 1.7) * (reduceMotion ? 0.2 : 0.55);
         b.children.forEach(function (w) {
           w.rotation.z = (w.name === 'wingL' ? -flap : flap);
         });
@@ -485,6 +500,9 @@ export function init(ctx) {
       S.greetCd -= dt;
       civs.forEach(function (c) {
         var def = c.def, moving = 0;
+        /* V27 routine depth: pace/pauses follow the time of day
+           (morning joggers hurry, midday beachcombers linger). */
+        var sched = routineSchedule(def.routine, dayT, SCHED_SCRATCH);
         if (def.speed > 0 && c.pauseT <= 0) {
           var tgt = def.pts[(c.leg + 1) % def.pts.length];
           var dx = tgt[0] - c.x, dz = tgt[1] - c.z;
@@ -492,12 +510,13 @@ export function init(ctx) {
           if (d < 0.6) {
             c.leg = (c.leg + 1) % def.pts.length;
             var pause = routinePause(def.routine, c.leg);
-            c.pauseT = pause === Infinity ? 0 : pause;
+            c.pauseT = pause === Infinity ? 0 : pause * sched.pauseMult;
           } else {
-            var stepLen = Math.min(d, def.speed * dt);
+            var spd = def.speed * sched.speedMult;
+            var stepLen = Math.min(d, spd * dt);
             c.x += dx / d * stepLen; c.z += dz / d * stepLen;
             c.heading = Math.atan2(dx, dz);
-            moving = def.speed;
+            moving = spd;
           }
         } else if (c.pauseT > 0) c.pauseT -= dt;
         /* friendly wave when Jerica is close (cooldown-gated toast) */
@@ -517,12 +536,19 @@ export function init(ctx) {
         c.group.rotation.y += diff * Math.min(1, 5 * dt);
         if (c.pivots && c.pivots.hips) {
           c.phase += phaseRate(moving) * dt;
-          var pose = gaitPose(c.phase, speedTo01(moving), t + c.seed, GAIT);
-          applyGait(c.pivots, pose, { hipY: c.hipY, hipX: 0,
-            headYawExtra: Math.sin(t * 0.4 + c.seed) * 0.12 });
-          var bl = 1 + blinkAmount(t, c.seed) * 1.5;
-          if (c.pivots.eyelidL) c.pivots.eyelidL.scale.y = (c.pivots.eyelidL.userData.restScaleY || 0.78) * bl;
-          if (c.pivots.eyelidR) c.pivots.eyelidR.scale.y = (c.pivots.eyelidR.userData.restScaleY || 0.78) * bl;
+          /* V27 perf: skip gait/blink posing beyond cull distance */
+          if (shouldPose(pdx * pdx + pdz * pdz)) {
+            var pose = gaitPose(c.phase, speedTo01(moving), t + c.seed, GAIT);
+            applyGait(c.pivots, pose, { hipY: c.hipY, hipX: 0,
+              headYawExtra: Math.sin(t * 0.4 + c.seed) * 0.12 });
+            /* idle variety while paused / picnicking / waiting */
+            if (moving === 0 && !reduceMotion) {
+              applyIdleVariety(c.pivots, idleVariety(c.seed, t, IDLE_SCRATCH), t, c.seed);
+            }
+            var bl = 1 + blinkAmount(t, c.seed) * 1.5;
+            if (c.pivots.eyelidL) c.pivots.eyelidL.scale.y = (c.pivots.eyelidL.userData.restScaleY || 0.78) * bl;
+            if (c.pivots.eyelidR) c.pivots.eyelidR.scale.y = (c.pivots.eyelidR.userData.restScaleY || 0.78) * bl;
+          }
         } else {
           c.group.position.y = moving > 0 ? Math.abs(Math.sin(S.t * 7 + c.seed)) * 0.05 : 0;
         }
@@ -549,6 +575,9 @@ export function init(ctx) {
             play('bounce');
           }
         }
+        /* V27 perf: a settled prop needs no integration or mesh write
+           until something knocks it again (propPush clears rest). */
+        if (pr.rest && pr.y <= pr.r) return;
         propStep(pr, dt);
         /* keep props in the world + out of the deep water */
         pr.x = clamp(pr.x, -490, 490); pr.z = clamp(pr.z, -490, 87);
@@ -641,10 +670,16 @@ export function init(ctx) {
         }
         if (S.tumbleT > 0 && G.jerica) {
           S.tumbleT -= dt;
-          var k = clamp(1 - S.tumbleT / Math.max(0.01, S.tumbleDur), 0, 1);
-          G.jerica.rotation.x = Math.sin(k * Math.PI * 2 * S.tumbleTurns) * (1 - k) * 0.9;
-          G.jerica.position.y = Math.sin(k * Math.PI) * 0.35;
-          if (S.tumbleT <= 0) { G.jerica.rotation.x = 0; G.jerica.position.y = p.y || 0; }
+          if (reduceMotion) {
+            /* no spin for motion-sensitive players — just settle */
+            G.jerica.rotation.x = 0;
+            if (S.tumbleT <= 0) G.jerica.position.y = p.y || 0;
+          } else {
+            var k = clamp(1 - S.tumbleT / Math.max(0.01, S.tumbleDur), 0, 1);
+            G.jerica.rotation.x = Math.sin(k * Math.PI * 2 * S.tumbleTurns) * (1 - k) * 0.9;
+            G.jerica.position.y = Math.sin(k * Math.PI) * 0.35;
+            if (S.tumbleT <= 0) { G.jerica.rotation.x = 0; G.jerica.position.y = p.y || 0; }
+          }
         }
       }
       S.prevVy = p.vy || 0;

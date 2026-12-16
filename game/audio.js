@@ -74,13 +74,15 @@ export var MUSIC_TRACKS = [
 export var SFX_NAMES = [
   'footstep', 'jump', 'coin', 'door', 'doorClose', 'ui', 'splat',
   'car', 'jingle', 'dance', 'shoot', 'web', 'bark', 'phone', 'poof', 'checkpoint', 'horn',
-  'bird', 'cricket', 'breeze', 'wave', 'splash', 'bounce', 'whoosh', 'thud', 'chime'
+  'bird', 'cricket', 'breeze', 'wave', 'splash', 'bounce', 'whoosh', 'thud', 'chime',
+  'fanfare', 'sparkle', 'pop' /* V27 perfection: mission reward feedback */
 ];
 
 /* Per-name minimum gap (ms) so a chatty caller (the puppy) can never
  * stack the same sound on top of itself. */
 var THROTTLE_MS = { bark: 300, ui: 60, phone: 150, checkpoint: 200, coin: 80,
-  bird: 900, cricket: 900, breeze: 1500, wave: 1600, splash: 260, bounce: 140, whoosh: 200, thud: 160, chime: 1200 };
+  bird: 900, cricket: 900, breeze: 1500, wave: 1600, splash: 260, bounce: 140, whoosh: 200, thud: 160, chime: 1200,
+  fanfare: 600, sparkle: 120, pop: 90 };
 
 function trackName(url) {
   var base = String(url).split('/').pop() || url;
@@ -371,6 +373,24 @@ function createAudio(ctx) {
   SFX.chime = function () {
     tone({ f0: 1568, dur: 0.5, type: 'sine', vol: 0.05 });
     tone({ f0: 2093, dur: 0.6, type: 'sine', vol: 0.04, delay: 0.16 });
+  };
+  /* V27 perfection SFX — short reward cues (the 7 s dance jingle is
+     DAD's; mission accept/complete get their own brief sounds). */
+  SFX.fanfare = function () {
+    /* C-E-G-C rising triad + sparkle top, ~0.9 s, kid-cheerful */
+    [523, 659, 784, 1047].forEach(function (f, i) {
+      tone({ f0: f, dur: 0.34, type: 'triangle', vol: 0.2, delay: i * 0.11 });
+      tone({ f0: f * 2, dur: 0.2, type: 'sine', vol: 0.05, delay: i * 0.11 });
+    });
+    tone({ f0: 1568, dur: 0.45, type: 'sine', vol: 0.1, delay: 0.44 });
+  };
+  SFX.sparkle = function () {
+    tone({ f0: 2093, dur: 0.14, type: 'sine', vol: 0.1 });
+    tone({ f0: 2637, dur: 0.18, type: 'sine', vol: 0.09, delay: 0.07 });
+    tone({ f0: 3136, dur: 0.22, type: 'triangle', vol: 0.06, delay: 0.14 });
+  };
+  SFX.pop = function () {
+    tone({ f0: 520, f1: 980, dur: 0.09, type: 'sine', vol: 0.16 });
   };
   SFX.dance = SFX.jingle;
   SFX.shoot = function () {

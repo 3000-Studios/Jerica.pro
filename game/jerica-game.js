@@ -77,14 +77,14 @@ import { gaitPose, applyGait, speedTo01, phaseRate, blinkAmount } from '/game/ga
 import { buildPerson } from '/lib/jadon/jadon-characters.js';
 /* JC-P3-06 feature modules (absolute versioned paths — no import maps,
    no bare 'three'; CSP-safe like the three import above). */
-import * as AudioMod from '/game/audio.js?v=26';
+import * as AudioMod from '/game/audio.js?v=27';
 import * as ApartmentMod from '/game/apartment.js?v=17';
 import * as ShopMod from '/game/shop.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as CustomizeMod from '/game/customize.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as DadMod from '/game/dad.js?v=18'; /* JC-P4-01 drag-gate + JC-P4-02 timer/countdown/FIRE button; JC-OVERHAUL T3 weapons hook in fire() + T4 health segment (?v=5) */
 import * as WeaponsMod from '/game/weapons.js?v=25'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
 import * as GraphicsMod from '/game/graphics.js?v=18';
-import * as PhoneMod from '/game/phone.js?v=25'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
+import * as PhoneMod from '/game/phone.js?v=27'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
 import * as ControlsMod from '/game/controls.js?v=26'; /* JC-OVERHAUL T1 (re-integrated): touch-controls polish + settings (ctx.controls) */
 import * as AbilitiesMod from '/game/abilities.js?v=17'; /* JC-OVERHAUL T2 (re-integrated): CoD abilities math (crouch/slide) */
 import * as StreetMod from '/game/street-combat.js?v=25'; /* Xbox controls: street movement + unarmed combat (input-layer.js spec); ?v=20 context-ownership guard */
@@ -101,7 +101,7 @@ import * as TowerMod from '/game/tower.js?v=18';
 import * as HudMode from '/game/hud-mode.js?v=17';
 /* JC-BUILD T2 (fun systems): missions, Turbo Jeep + race, crystal
    shards, skateboard, Tower Light-Up event. */
-import * as MissionsMod from '/game/missions.js?v=26';
+import * as MissionsMod from '/game/missions.js?v=27';
 import * as JeepMod from '/game/jeep.js?v=25'; /* JC-OVERHAUL T4: vehicle health/damage/repair (?v=2) */
 import * as ShardsMod from '/game/shards.js?v=17';
 import * as SkateboardMod from '/game/skateboard.js?v=18';
@@ -124,13 +124,14 @@ import * as StoryMod from '/game/story.js?v=17';
 /* JC-P4-00 full-city modules (absolute versioned paths — no import maps,
    no bare 'three'; CSP-safe like the three import above). */
 import * as DistrictsMod from '/game/districts.js?v=17';
-import * as PedsMod from '/game/peds.js?v=25';
+import * as PedsMod from '/game/peds.js?v=27';
 import * as TrafficMod from '/game/traffic.js?v=17';
 import * as CarsMod from '/game/cars.js?v=25'; /* JC-P4-02 rebase: Jeep display label renamed (content differs from live ?v=1) */
 /* JC-P4-02 Phase C (2-player friend-code multiplayer, PeerJS P2P). */
 import * as MultiplayerMod from '/game/multiplayer.js?v=18';
 import * as MegaMod from '/game/mega.js?v=1'; /* MEGA 2026-12-16: drive-over sister-city bridges, destructible town + builders, CoD ADS toggle */
-import * as UpgradeMod from '/game/upgrade-wave.js?v=1'; /* V26 upgrade wave: civilians+routines, physics props/suspension, sky/ambient, vault/climb/swim */
+import * as UpgradeMod from '/game/upgrade-wave.js?v=2'; /* V26 upgrade wave: civilians+routines, physics props/suspension, sky/ambient, vault/climb/swim */
+import * as PerfectionMod from '/game/perfection.js?v=1'; /* V27 perfection: a11y settings, colourblind markers, reward feedback, routine depth, sky polish */
 
 /* ---------------- Jerica (rebranded protagonist spec) ---------------- */
 export var JERICA_SPEC = {
@@ -143,7 +144,7 @@ export var JERICA_SPEC = {
 };
 
 export var SAVE_KEY = 'jericas-city-save-v1';
-export var VERSION = 26; /* V26 upgrade wave: touch feel, +5 missions, +18 civilians, suspension/props/tumble, sky+ambient SFX, vault/climb/swim; changed modules ?v=26 */ /* V25 GTA-driving audit fix: touch EXIT in Drive, D-pad Left radioPrev/trackPrev, radio/horn/weather/headlight consumers, cars handbrake drift; changed modules ?v=25 */ /* V24 MEGA (Boss order 2026-12-12/13, proceed 2026-12-16): touch-look fix, GTA V buttons + look-behind, drive-over bridges to Jadon/Dad Town (canonical ?from= handoff), destructible town + builder crews, CoD ADS hold/toggle, realistic-human gait/faces; mega/gait ?v=1, changed modules ?v=25 */ /* V23 (wrestling test pass: exit-mid-carry prop set-down, room-wrestling ?v=23); V22 (touch layer: floating joystick, tiny portrait bottom strip, landscape corners, Auto/Touch/Gamepad/Keyboard scheme, ?v=22); V21 (Xbox armed FPS + equip switching: fps-weapons + FPS context, ?v=21); V20 (Xbox room wrestling: room-wrestling + Room context, ?v=20); V19 (Xbox street controls: input-layer + street-combat, ?v=19); JC-P4-04 V18 (play-test #8 fixes: webs splat floor, pets homes+map, tower door+ring, multiplayer join+CSP, plaza R2 CSP, DAD beacon, camera raise+clearance+HUD, labels V18, cafe quest, Pippa pill); changed files bumped to ?v=18; bump with every ?v= change on the game files */
+export var VERSION = 27; /* V27 perfection wave: perf culling/alloc cuts, a11y (contrast/44px/reduce-motion/shape markers/big text), civilian routine depth, reward feedback, sun/moon+fireflies, fanfare/sparkle SFX; changed modules ?v=27 */ /* V26 upgrade wave: touch feel, +5 missions, +18 civilians, suspension/props/tumble, sky+ambient SFX, vault/climb/swim; changed modules ?v=26 */ /* V25 GTA-driving audit fix: touch EXIT in Drive, D-pad Left radioPrev/trackPrev, radio/horn/weather/headlight consumers, cars handbrake drift; changed modules ?v=25 */ /* V24 MEGA (Boss order 2026-12-12/13, proceed 2026-12-16): touch-look fix, GTA V buttons + look-behind, drive-over bridges to Jadon/Dad Town (canonical ?from= handoff), destructible town + builder crews, CoD ADS hold/toggle, realistic-human gait/faces; mega/gait ?v=1, changed modules ?v=25 */ /* V23 (wrestling test pass: exit-mid-carry prop set-down, room-wrestling ?v=23); V22 (touch layer: floating joystick, tiny portrait bottom strip, landscape corners, Auto/Touch/Gamepad/Keyboard scheme, ?v=22); V21 (Xbox armed FPS + equip switching: fps-weapons + FPS context, ?v=21); V20 (Xbox room wrestling: room-wrestling + Room context, ?v=20); V19 (Xbox street controls: input-layer + street-combat, ?v=19); JC-P4-04 V18 (play-test #8 fixes: webs splat floor, pets homes+map, tower door+ring, multiplayer join+CSP, plaza R2 CSP, DAD beacon, camera raise+clearance+HUD, labels V18, cafe quest, Pippa pill); changed files bumped to ?v=18; bump with every ?v= change on the game files */
 /* ---------------- media slots (JC-P3-04) ----------------
    ONE config the media agent fills in. Empty string = procedural
    canvas texture (the fallback). A filled URL loads as a THREE.Texture
@@ -2361,6 +2362,8 @@ export function boot() {
   try { var _mega = MegaMod.init(G.p3.ctx); if (_mega) { G.p3.ctx.mega = _mega; G.p3.ctx.modules.mega = _mega; } } catch (e) { /* mega must never kill boot */ }
   /* V26 upgrade wave last: needs cars/missions/graphics/audio live. */
   try { var _up = UpgradeMod.init(G.p3.ctx); if (_up) { G.p3.ctx.upgrade = _up; G.p3.ctx.modules.upgrade = _up; } } catch (e) { /* upgrade wave must never kill boot */ }
+  /* V27 perfection last: publishes ctx.a11y for phone/missions/peds. */
+  try { var _perf = PerfectionMod.init(G.p3.ctx); if (_perf) { G.p3.ctx.perfection = _perf; G.p3.ctx.modules.perfection = _perf; } } catch (e) { /* perfection must never kill boot */ }
   setLoader('Ready!');
   el('loader').classList.add('done');
   el('app').hidden = false;
