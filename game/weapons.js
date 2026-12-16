@@ -203,7 +203,9 @@ export function init(ctx) {
     }
     function adsNow() {
       var st = inputState();
-      return !!(st && st.aimHeld) && !driving() && !G.cutsceneLock;
+      /* MEGA CoD ADS: hold (default) or toggle (mega settings row). */
+      var aim = (ctx.mega && ctx.mega.adsToggle) ? ctx.mega.adsOn() : !!(st && st.aimHeld);
+      return aim && !driving() && !G.cutsceneLock;
     }
 
     /* ---- reload ---- */

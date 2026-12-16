@@ -943,6 +943,18 @@ function renderSettingsTab() {
   if (!ctl) layoutBtn.disabled = true;
   _content.appendChild(layoutBtn);
   if (!ctl) _content.appendChild(note('Controls settings are not loaded yet — controls.js publishes ctx.controls (control scheme, look sensitivity, button size, see-through and layout).'));
+  /* MEGA CoD ADS hold/toggle (mega.js settings row). */
+  var _mega = (_ctx && _ctx.mega) || null;
+  if (_mega && typeof _mega.settingsRows === 'function') {
+    try {
+      _mega.settingsRows().forEach(function (row) {
+        _content.appendChild(bigBtn(row.label, '', function () {
+          try { toast(row.onToggle()); } catch (e) { /* ignore */ }
+          renderTab();
+        }));
+      });
+    } catch (e) { /* ADS row is best-effort */ }
+  }
   /* Day cycle (JC-BUILD T1) — graphics.js setDayCycle, persisted in save.graphics. */
   var gfx = (_ctx && _ctx.graphics) || null;
   var dayOn = true;

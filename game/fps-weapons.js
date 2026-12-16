@@ -27,7 +27,7 @@
 import {
   frameFromState, createContextStack, loadSettings, playHaptic,
   createLookAccel, lookScale, AIM_ASSIST
-} from './input-layer.js?v=22';
+} from './input-layer.js?v=24';
 import { WEAPONS, weaponById, buildWeaponModel } from './weapons.js?v=21';
 
 export var EQUIP_TIME_S = 0.28;    /* camera/viewmodel raise */
@@ -793,7 +793,7 @@ function update(dt, t) {
   }
 
   equipStep(S.equip, null, dt);
-  adsStep(S.equip, frame.held.aim, dt);
+  adsStep(S.equip, (S.ctx && S.ctx.mega && S.ctx.mega.adsToggle) ? S.ctx.mega.adsOn() : frame.held.aim, dt); /* MEGA ADS toggle */
   recoilStep(S.recoil, weapon.id, dt);
   hitmarkerStep(S.hitmarker, dt);
   S.bloom = Math.max(0, S.bloom - dt * 2.4);

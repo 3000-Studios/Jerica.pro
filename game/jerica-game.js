@@ -72,7 +72,8 @@
    multiplayer guest-id fix, plaza video resume on keydown/pointerdown,
    DAD mission talk-gated, U show/hide (nextHudMode). */
 import * as THREE from '/lib/three.module.min.js';
-import { createInput } from '/lib/jadon/jadon-input.js?v=22'; /* ?v=22: compact orientation-aware touch layer + scheme auto-detect */
+import { createInput } from '/lib/jadon/jadon-input.js?v=24'; /* ?v=24 MEGA: touch-look fix (window pointerup/cancel, 1:1 feedLook) + GTA V buttons */
+import { gaitPose, applyGait, speedTo01, phaseRate, blinkAmount } from '/game/gait.js?v=1'; /* MEGA realistic-human gait */
 import { buildPerson } from '/lib/jadon/jadon-characters.js';
 /* JC-P3-06 feature modules (absolute versioned paths — no import maps,
    no bare 'three'; CSP-safe like the three import above). */
@@ -81,14 +82,14 @@ import * as ApartmentMod from '/game/apartment.js?v=17';
 import * as ShopMod from '/game/shop.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as CustomizeMod from '/game/customize.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as DadMod from '/game/dad.js?v=18'; /* JC-P4-01 drag-gate + JC-P4-02 timer/countdown/FIRE button; JC-OVERHAUL T3 weapons hook in fire() + T4 health segment (?v=5) */
-import * as WeaponsMod from '/game/weapons.js?v=21'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
+import * as WeaponsMod from '/game/weapons.js?v=24'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
 import * as GraphicsMod from '/game/graphics.js?v=18';
-import * as PhoneMod from '/game/phone.js?v=22'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
-import * as ControlsMod from '/game/controls.js?v=22'; /* JC-OVERHAUL T1 (re-integrated): touch-controls polish + settings (ctx.controls) */
+import * as PhoneMod from '/game/phone.js?v=24'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
+import * as ControlsMod from '/game/controls.js?v=24'; /* JC-OVERHAUL T1 (re-integrated): touch-controls polish + settings (ctx.controls) */
 import * as AbilitiesMod from '/game/abilities.js?v=17'; /* JC-OVERHAUL T2 (re-integrated): CoD abilities math (crouch/slide) */
-import * as StreetMod from '/game/street-combat.js?v=22'; /* Xbox controls: street movement + unarmed combat (input-layer.js spec); ?v=20 context-ownership guard */
-import * as RoomMod from '/game/room-wrestling.js?v=23'; /* Xbox controls: conference-room wrestling (Room context); ?v=23 exit-mid-carry prop set-down (wrestling test pass); ?v=21 FPS entry-pad guard */
-import * as FpsMod from '/game/fps-weapons.js?v=22'; /* Xbox controls: armed first-person + equip switching (FPS context) */
+import * as StreetMod from '/game/street-combat.js?v=24'; /* Xbox controls: street movement + unarmed combat (input-layer.js spec); ?v=20 context-ownership guard */
+import * as RoomMod from '/game/room-wrestling.js?v=24'; /* Xbox controls: conference-room wrestling (Room context); ?v=23 exit-mid-carry prop set-down (wrestling test pass); ?v=21 FPS entry-pad guard */
+import * as FpsMod from '/game/fps-weapons.js?v=24'; /* Xbox controls: armed first-person + equip switching (FPS context) */
 import * as WebsMod from '/game/webs.js?v=18'; /* JC-P4-02 rebase: EDIT 4 pet check + WEB button moved (?v=3: content differs from live ?v=2) */
 import * as ClimbMod from '/game/climb.js?v=17';
 import * as PuppyMod from '/game/puppy.js?v=17';
@@ -123,11 +124,12 @@ import * as StoryMod from '/game/story.js?v=17';
 /* JC-P4-00 full-city modules (absolute versioned paths — no import maps,
    no bare 'three'; CSP-safe like the three import above). */
 import * as DistrictsMod from '/game/districts.js?v=17';
-import * as PedsMod from '/game/peds.js?v=17';
+import * as PedsMod from '/game/peds.js?v=24';
 import * as TrafficMod from '/game/traffic.js?v=17';
 import * as CarsMod from '/game/cars.js?v=17'; /* JC-P4-02 rebase: Jeep display label renamed (content differs from live ?v=1) */
 /* JC-P4-02 Phase C (2-player friend-code multiplayer, PeerJS P2P). */
 import * as MultiplayerMod from '/game/multiplayer.js?v=18';
+import * as MegaMod from '/game/mega.js?v=1'; /* MEGA 2026-12-16: drive-over sister-city bridges, destructible town + builders, CoD ADS toggle */
 
 /* ---------------- Jerica (rebranded protagonist spec) ---------------- */
 export var JERICA_SPEC = {
@@ -140,7 +142,7 @@ export var JERICA_SPEC = {
 };
 
 export var SAVE_KEY = 'jericas-city-save-v1';
-export var VERSION = 23; /* V23 (wrestling test pass: exit-mid-carry prop set-down, room-wrestling ?v=23); V22 (touch layer: floating joystick, tiny portrait bottom strip, landscape corners, Auto/Touch/Gamepad/Keyboard scheme, ?v=22); V21 (Xbox armed FPS + equip switching: fps-weapons + FPS context, ?v=21); V20 (Xbox room wrestling: room-wrestling + Room context, ?v=20); V19 (Xbox street controls: input-layer + street-combat, ?v=19); JC-P4-04 V18 (play-test #8 fixes: webs splat floor, pets homes+map, tower door+ring, multiplayer join+CSP, plaza R2 CSP, DAD beacon, camera raise+clearance+HUD, labels V18, cafe quest, Pippa pill); changed files bumped to ?v=18; bump with every ?v= change on the game files */
+export var VERSION = 24; /* V24 MEGA (Boss order 2026-12-12/13, proceed 2026-12-16): touch-look fix, GTA V buttons + look-behind, drive-over bridges to Jadon/Dad Town (canonical ?from= handoff), destructible town + builder crews, CoD ADS hold/toggle, realistic-human gait/faces; mega/gait ?v=1, changed modules ?v=24 */ /* V23 (wrestling test pass: exit-mid-carry prop set-down, room-wrestling ?v=23); V22 (touch layer: floating joystick, tiny portrait bottom strip, landscape corners, Auto/Touch/Gamepad/Keyboard scheme, ?v=22); V21 (Xbox armed FPS + equip switching: fps-weapons + FPS context, ?v=21); V20 (Xbox room wrestling: room-wrestling + Room context, ?v=20); V19 (Xbox street controls: input-layer + street-combat, ?v=19); JC-P4-04 V18 (play-test #8 fixes: webs splat floor, pets homes+map, tower door+ring, multiplayer join+CSP, plaza R2 CSP, DAD beacon, camera raise+clearance+HUD, labels V18, cafe quest, Pippa pill); changed files bumped to ?v=18; bump with every ?v= change on the game files */
 /* ---------------- media slots (JC-P3-04) ----------------
    ONE config the media agent fills in. Empty string = procedural
    canvas texture (the fallback). A filled URL loads as a THREE.Texture
@@ -1910,6 +1912,7 @@ function buildCafe(group, solidMeshes) {
 /* ---------------- character pose (procedural walk/run/jump) ----------------
    Drives ONLY pivot rotations. Never touches userData (round-1 opener
    lesson: wholesale userData overwrites kill the loop's refs). */
+var GAIT_SCRATCH = {};
 export function poseAvatar(pivots, o) {
   /* o: { phase, speedNorm, airborne, sprint, t } */
   var swing = Math.sin(o.phase) * 0.65 * o.speedNorm;
@@ -1922,6 +1925,8 @@ export function poseAvatar(pivots, o) {
     if (pivots.shoulderL) pivots.shoulderL.rotation.x = -2.4;
     if (pivots.shoulderR) pivots.shoulderR.rotation.x = -2.4;
     if (pivots.spine) pivots.spine.rotation.x = 0.08;
+    if (pivots.ankleL) pivots.ankleL.rotation.x = 0.25;
+    if (pivots.ankleR) pivots.ankleR.rotation.x = 0.25;
     return;
   }
   if (o.crouch) { /* T2: crouch / slide pose — deep knee bend, spine pitched */
@@ -1933,25 +1938,19 @@ export function poseAvatar(pivots, o) {
     if (pivots.shoulderR) pivots.shoulderR.rotation.x = -0.5;
     if (pivots.spine) { pivots.spine.rotation.x = 0.38; pivots.spine.rotation.y = 0; }
     if (pivots.head) pivots.head.rotation.x = -0.25;
+    if (pivots.ankleL) pivots.ankleL.rotation.x = -0.3;
+    if (pivots.ankleR) pivots.ankleR.rotation.x = -0.3;
     return;
   }
-  if (pivots.thighL) pivots.thighL.rotation.x = swing;
-  if (pivots.thighR) pivots.thighR.rotation.x = -swing;
-  if (pivots.kneeL) pivots.kneeL.rotation.x = Math.max(0, -Math.sin(o.phase)) * 0.9 * o.speedNorm;
-  if (pivots.kneeR) pivots.kneeR.rotation.x = Math.max(0, Math.sin(o.phase)) * 0.9 * o.speedNorm;
-  if (pivots.shoulderL) pivots.shoulderL.rotation.x = -swing2;
-  if (pivots.shoulderR) pivots.shoulderR.rotation.x = swing2;
-  if (pivots.spine) {
-    pivots.spine.rotation.x = 0.06 + o.speedNorm * (o.sprint ? 0.16 : 0.06);
-    pivots.spine.rotation.y = Math.sin(o.phase) * 0.06 * o.speedNorm;
-  }
-  if (pivots.head) pivots.head.rotation.x = -0.04 * o.speedNorm;
-  /* idle breathing when still */
-  if (o.speedNorm < 0.05) {
-    var b = Math.sin(o.t * 2) * 0.02;
-    if (pivots.spine) pivots.spine.rotation.x = b;
-    if (pivots.shoulderL) pivots.shoulderL.rotation.x = b;
-    if (pivots.shoulderR) pivots.shoulderR.rotation.x = b;
+  /* MEGA realistic-human gait (game/gait.js): heel-toe ankle roll,
+     knee lift, counter arm swing, torso counter-rotation, run lean/
+     flight bob, idle breathing + weight shift. Phone/street-combat
+     poses run after poseAvatar and still win the frame. */
+  var pose = gaitPose(o.phase, o.speedNorm < 0.05 ? 0 : speedTo01(o.speedNorm * 8.6), o.t, GAIT_SCRATCH);
+  applyGait(pivots, pose, { hipY: (pivots.hips && pivots.hips.userData && typeof pivots.hips.userData.restY === 'number') ? pivots.hips.userData.restY : 0.607, hipX: 0 });
+  if (pivots.eyelidL && pivots.eyelidR) {
+    var lid = 0.78 * (1 + blinkAmount(o.t, 9) * 1.5);
+    pivots.eyelidL.scale.y = lid; pivots.eyelidR.scale.y = lid;
   }
 }
 
@@ -2231,6 +2230,7 @@ export function boot() {
   /* crystal hair star: a Jerica touch, added as a child of the head pivot.
      (Adds a mesh — never overwrites userData.) */
   var pivots = jerica.userData.pivots;
+  if (pivots && pivots.hips) pivots.hips.userData.restY = pivots.hips.position.y; /* MEGA gait hip base */
   if (pivots && pivots.head) {
     var star = new THREE.Mesh(new THREE.OctahedronGeometry(0.035),
       new THREE.MeshStandardMaterial({ color: '#ff5da2', emissive: '#ff2bd1', emissiveIntensity: 1.2, roughness: 0.2 }));
@@ -2356,6 +2356,8 @@ export function boot() {
      never kills boot; see initP306Modules below). */
   initP306Modules();
   initP400Modules(); /* JC-P4-00: 12 districts + peds + traffic + drivable cars */
+  /* MEGA last: needs ctx.districts (36 destructibles) + weapons hook. */
+  try { var _mega = MegaMod.init(G.p3.ctx); if (_mega) { G.p3.ctx.mega = _mega; G.p3.ctx.modules.mega = _mega; } } catch (e) { /* mega must never kill boot */ }
   setLoader('Ready!');
   el('loader').classList.add('done');
   el('app').hidden = false;
@@ -2709,8 +2711,8 @@ function step() {
      abilities.js). Slide: a fresh crouch press while sprinting fast on
      the ground locks velocity along the run direction, decaying over
      SLIDE_TIME. Crouch: hold (Ctrl/C, touch DOWN, pad B) to move at
-     half speed, low. Pad: A jump / B crouch / L3 sprint latch already
-     arrive via the input lib's standard mapping. */
+     half speed, low. GTA pad: A sprint / X jump / L3 crouch arrive
+     via the input lib's GTA mapping (docs/CONTROLS-GTA.md). */
   var preSpeed = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
   if (typeof p.slideT !== 'number') { p.slideT = 0; p.slideDirX = 0; p.slideDirZ = 0; }
   if (AbilitiesMod.slideShouldStart({ crouchEdge: !!st.crouch, sprint: !!(st.sprint || st.sprintTap), grounded: p.grounded, speed: preSpeed, sliding: p.slideT > 0 })) {
@@ -2784,7 +2786,7 @@ function step() {
     while (diff < -Math.PI) diff += Math.PI * 2;
     p.heading += diff * Math.min(1, 12 * dt);
   }
-  p.walkPhase += moving * dt * 1.9;
+  p.walkPhase += phaseRate(moving) * dt; /* MEGA: stride-matched phase, feet plant */
   G.jerica.position.set(p.x, p.y, p.z);
   G.jerica.rotation.y = p.heading;
   poseAvatar(G.pivots, { phase: p.walkPhase, speedNorm: speedNorm, airborne: !p.grounded, sprint: sprint, t: t, crouch: crouching || sliding });
@@ -2793,8 +2795,12 @@ function step() {
      (JC-P4-03: computeCameraPosition — clamped desired distance,
      re-clamped lerp, validated last-good; see its comment). */
   _target.x = p.x; _target.y = p.y + ((crouching || sliding) ? 1.05 : 1.5); _target.z = p.z; /* JC-OVERHAUL T2: lowered camera target while crouched/sliding, through P4-03 computeCameraPosition */
+  /* GTA R3 look-behind: flip camera yaw while held, never mutate
+     G.cam.yaw (release snaps back). Cinematic B: slow orbit while driving. */
+  var _camYaw = G.cam.yaw + (st.lookBehindHeld ? Math.PI : 0) +
+    (st.cinematicHeld ? Math.sin(t * 0.35) * 0.9 : 0);
   var _cam = computeCameraPosition({
-    target: _target, yaw: G.cam.yaw, pitch: G.cam.pitch, dist: G.cam.dist,
+    target: _target, yaw: _camYaw, pitch: G.cam.pitch, dist: G.cam.dist,
     current: { x: G.camera.position.x, y: G.camera.position.y, z: G.camera.position.z },
     lastGood: G._lastGoodCam || null, dt: dt,
     raycast: function (origin, dir, far) {

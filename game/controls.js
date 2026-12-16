@@ -27,6 +27,19 @@ export var OPACITY_MAX = 1;
 
 export var DEFAULT_CONTROLS = { sens: 1, btnScale: 1, btnOpacity: 0.9, layout: true, scheme: 'auto' };
 
+/* GTA V layout help lines (2026-12-16; full table docs/CONTROLS-GTA.md,
+   machine tables in game/input-layer.js GTA_MAP/CONTEXTS). Exported so
+   Phone → Settings → Controls and the help panel can render the same
+   words the buttons actually do. */
+export var GTA_HELP_LINES = [
+  '🎮 On foot: LS move · RS camera · A sprint · X jump · Y enter/exit · B melee (hold aiming = reload)',
+  'LT aim/ADS · RT fire · LB weapon wheel (hold = paint grenade) · RB gadget · L3 crouch · R3 look behind',
+  'D-pad: Up dance · Down call dog · Left weather · Right time of day · View map · Menu help',
+  '🚗 Driving: RT gas · LT brake/reverse · A handbrake · Y exit · L3 horn · R3 look behind · RB turbo',
+  '⌨️ WASD move · Shift sprint · Space jump · F enter/exit · V melee · Tab weapon wheel · C crouch · R reload',
+  '📱 Touch: left stick move · drag to look · SPRINT/JUMP/ENTER/PUNCH/AIM/FIRE/ITEMS/CROUCH · GAS/BRAKE/HANDBRAKE'
+];
+
 var S = null; /* module state, created by init() */
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -172,6 +185,7 @@ export function init(ctx) {
       });
     }
     ctx.controls = {
+      help: GTA_HELP_LINES.slice(),
       get: function () {
         return {
           sens: S.settings.sens, btnScale: S.settings.btnScale,
@@ -205,4 +219,4 @@ export function init(ctx) {
 }
 
 export { nextScheme };
-export default { init: init, normalizeControls: normalizeControls, applyTouchSettings: applyTouchSettings, nextScheme: nextScheme };
+export default { init: init, normalizeControls: normalizeControls, applyTouchSettings: applyTouchSettings, nextScheme: nextScheme, GTA_HELP_LINES: GTA_HELP_LINES };

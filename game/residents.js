@@ -115,3 +115,50 @@ export function canGreet(nowMs, lastResidentMs, lastGlobalMs) {
   if (lastGlobalMs && now - lastGlobalMs < GLOBAL_GREET_COOLDOWN_MS) return false;
   return true;
 }
+
+/* ---------------- appearance (mega 2026-12-16, crew C) ----------------
+   Deterministic look per resident seed, so Maya always looks like
+   Maya: peds.js feeds this straight into buildPerson (plus quality).
+   Pure data — palettes mirror jadon-characters SKIN_TONES /
+   HAIR_COLORS / EYE_COLORS / HAIR_STYLES (kept local so this module
+   stays THREE-free and Node-testable). Adults realistic variety;
+   ~1 in 5 residents is a kid with kid proportions. */
+var APP_SKINS = ['#FFDFC4', '#F1C27D', '#E8B08A', '#C68642', '#A0663A', '#8D5524', '#6F4420', '#5C3A1E'];
+var APP_HAIR = ['#191008', '#2B1B0E', '#4A2C17', '#6B4423', '#8B5A2B', '#B5522A', '#D9B26F', '#E8E3D8', '#BFBFBF'];
+var APP_HAIR_FUN = ['#3D7BFF', '#FF5DA2', '#2EC4B6'];
+var APP_EYES = ['#3A2A18', '#5A3A1A', '#2E5A2E', '#2A4A7A', '#6B6B6B'];
+var APP_STYLES = ['tousled', 'spiky', 'bun', 'curly', 'flattop', 'ponytail', 'waves', 'balding', 'long', 'bob', 'mohawk', 'buzz', 'braids'];
+var APP_TOPS = ['#FF5252', '#FF9F1C', '#FFE14D', '#4CD964', '#2EC4B6', '#3A86FF', '#8338EC', '#FF5DA2', '#00B4D8', '#FFFFFF', '#2456A6', '#B565A7'];
+var APP_BOTTOMS = ['#2B4C7E', '#3D3D3D', '#6B4F3A', '#1F7A8C', '#7A7A7A', '#22223B', '#5E548E', '#A26769'];
+var APP_SHOES = ['#222222', '#FFFFFF', '#B23A48', '#3A3A3A', '#5A3E2B'];
+
+export function residentAppearance(seed) {
+  var s = Math.max(1, Math.floor(Math.abs(Number(seed) || 1)));
+  var rng = mulberry32(s * 7919 + 101);
+  function pick(a) { return a[(rng() * a.length) | 0]; }
+  var adult = rng() > 0.2;
+  var funHair = rng() < 0.07;
+  return {
+    id: 'ped-' + s, seed: s, adult: adult,
+    height: adult ? 1.56 + rng() * 0.34 : 1.06 + rng() * 0.28,
+    build: adult ? pick(['slim', 'average', 'average', 'stocky', 'athletic']) : 'kid',
+    skin: pick(APP_SKINS),
+    hairColor: funHair ? pick(APP_HAIR_FUN) : pick(APP_HAIR),
+    hairStyle: pick(APP_STYLES),
+    eyeColor: pick(APP_EYES),
+    glasses: rng() < 0.13 ? 'clear' : undefined,
+    hat: rng() < 0.08 ? 'cap' : undefined,
+    accent: pick(APP_TOPS),
+    top: {
+      type: pick(['tee', 'tee', 'hoodie', 'jacket', 'uniform', 'sweater']),
+      color: pick(APP_TOPS),
+      sleeves: rng() < 0.42 ? 'long' : undefined,
+      stripe: rng() < 0.28 ? pick(APP_TOPS) : undefined
+    },
+    bottom: {
+      type: pick(['jeans', 'pants', 'pants', 'shorts', 'leggings', 'skirt']),
+      color: pick(APP_BOTTOMS)
+    },
+    shoes: pick(APP_SHOES)
+  };
+}

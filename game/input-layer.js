@@ -38,16 +38,100 @@ export var HAPTICS = {
    input (context ownership); lower contexts see nothing. Street is
    live now; Room/FPS tables are declared so those modules slot in
    without reshaping the frame. */
+/* GTA V layout (Boss order 2026-12-13, ported to Jerica 2026-12-16;
+   full table in docs/CONTROLS-GTA.md). Pad column first, then
+   keyboard (GTA PC), then touch label. Room keeps its wrestling
+   touch labels on the same GTA pad buttons (grab=Y interact,
+   strike=B melee, slam=L3 crouch, jump=X). */
 export var CONTEXTS = {
   Menu:   { confirm: ['A', 'Enter', 'tap'], back: ['B', 'Escape'], nav: ['stick', 'dpad', 'arrows'] },
-  Street: { punch: ['R3', 'J', 'PUNCH'], kick: ['X-key', 'K', 'KICK'], dodge: ['B-double', 'Ctrl-double'],
-            jump: ['A', 'Space', 'JUMP'], sprint: ['L3', 'Shift', 'RUN'], crouch: ['B', 'Ctrl/C', 'DOWN'],
-            interact: ['X', 'E', 'USE'], gadget: ['Y', 'ZIP!'], swap: ['RB', 'SWAP'] },
-  Room:   { grab: ['X', 'E', 'GRAB'], strike: ['R3', 'J', 'STRIKE'], slam: ['B', 'Ctrl', 'SLAM'], throw: ['K', 'THROW'], dodge: ['B-double', 'SLAM-double'], jump: ['A', 'Space', 'JUMP'] },
-  FPS:    { fire: ['RT', 'mouse0', 'FIRE'], ads: ['LT', 'mouse2', 'AIM'], reload: ['X-hold', 'R', 'LOAD'],
-            equip: ['LT', 'RT', 'RB', 'SWAP'], holster: ['R3', 'J', 'K', 'Y', 'HOLSTER', 'ZIP!'],
-            melee: ['R3', 'J'], swap: ['RB', 'SWAP'], jump: ['A', 'Space'], crouch: ['B', 'Ctrl/C'] }
+  Street: { move: ['LS', 'WASD', 'stick'], look: ['RS', 'mouse', 'drag'],
+            sprint: ['A', 'Shift', 'SPRINT'], jump: ['X', 'Space', 'JUMP'],
+            interact: ['Y', 'F', 'ENTER'], melee: ['B', 'V', 'PUNCH'],
+            punch: ['B', 'J', 'PUNCH'], kick: ['X-key', 'K', 'KICK'],
+            aim: ['LT', 'mouse2', 'AIM'], fire: ['RT', 'mouse0', 'FIRE'],
+            swap: ['LB', 'Tab', 'ITEMS'], gadget: ['RB', 'ZIP!'],
+            crouch: ['L3', 'C', 'CROUCH'], lookBehind: ['R3'],
+            dodge: ['L3-double', 'Ctrl-double'],
+            emote: ['DpadUp', 'B', 'FUN'], dog: ['DpadDown', 'Q', 'DOG'],
+            weather: ['DpadLeft', 'G'], tod: ['DpadRight', 'T'],
+            map: ['View', 'M'], menu: ['Menu', 'Escape'] },
+  Drive:  { steer: ['LS', 'A/D', 'stick'], look: ['RS', 'mouse', 'drag'],
+            gas: ['RT', 'W', 'GAS'], brake: ['LT', 'S', 'BRAKE'],
+            handbrake: ['A', 'Space', 'HANDBRAKE'], interact: ['Y', 'F', 'ENTER'],
+            cinematic: ['B'], horn: ['L3', 'H', 'HORN'], lookBehind: ['R3'],
+            boost: ['RB', 'Shift', 'TURBO'],
+            radioPrev: ['DpadLeft'], radioNext: ['DpadRight', 'N'],
+            weather: ['DpadUp', 'G'], lights: ['DpadDown', 'L'] },
+  Room:   { grab: ['Y', 'E', 'GRAB'], strike: ['B', 'J', 'STRIKE'], slam: ['L3', 'Ctrl', 'SLAM'], throw: ['K', 'THROW'], dodge: ['L3-double', 'SLAM-double'], jump: ['X', 'Space', 'JUMP'] },
+  FPS:    { fire: ['RT', 'mouse0', 'FIRE'], ads: ['LT', 'mouse2', 'AIM'], reload: ['B-hold-aiming', 'R', 'LOAD'],
+            equip: ['LT', 'RT', 'LB', 'ITEMS'], holster: ['B', 'J', 'K', 'RB', 'HOLSTER', 'ZIP!'],
+            melee: ['B', 'V'], swap: ['LB', 'Tab', 'ITEMS'], jump: ['X', 'Space', 'JUMP'],
+            crouch: ['L3', 'C', 'CROUCH'], lookBehind: ['R3'] }
 };
+
+/* GTA map for help/settings surfaces (mirrors Jadon's GTA_MAP in
+   lib/jadon/jadon-mega.js, Jerica wording). */
+export var GTA_MAP = {
+  foot: {
+    LS: 'Move', RS: 'Camera / look', A: 'Sprint (hold)', X: 'Jump / climb',
+    Y: 'Enter / exit vehicle (use)', B: 'Melee (hold while aiming = reload)',
+    LT: 'Aim / ADS', RT: 'Fire', LB: 'Weapon wheel (tap = next item, hold = paint grenade)',
+    RB: 'Context / gadget (web swing)', L3: 'Crouch / slide', R3: 'Look behind',
+    'D-pad Up': 'Dance / emote (hold = wheel)', 'D-pad Down': 'Call dog',
+    'D-pad Left': 'Weather', 'D-pad Right': 'Time of day', View: 'Map', Menu: 'Pause / help'
+  },
+  drive: {
+    LS: 'Steer', RS: 'Camera', RT: 'Accelerate (gas)', LT: 'Brake / reverse',
+    A: 'Handbrake', Y: 'Exit vehicle', B: 'Cinematic camera (hold)',
+    LB: 'Handbrake (alt)', RB: 'Turbo', L3: 'Horn', R3: 'Look behind',
+    'D-pad Left/Right': 'Radio station', 'D-pad Up': 'Weather', 'D-pad Down': 'Headlights'
+  },
+  keyboard: {
+    WASD: 'Move / drive', Mouse: 'Camera', Shift: 'Sprint / turbo', Space: 'Jump / handbrake',
+    F: 'Enter / exit vehicle', E: 'Use (alt)', V: 'Melee', J: 'Punch', K: 'Kick',
+    'Right click': 'Aim / ADS', 'Left click': 'Fire', Tab: 'Weapon wheel', '1/2/3': 'Items',
+    C: 'Crouch / slide', R: 'Reload', Q: 'Call dog', B: 'Dance', M: 'Map', H: 'Horn'
+  },
+  touch: {
+    'Left stick': 'Move (push far = sprint)', 'Drag screen': 'Camera',
+    SPRINT: 'Sprint (GTA A)', JUMP: 'Jump (GTA X)', ENTER: 'Enter/exit (GTA Y)',
+    'PUNCH/KICK': 'Melee (GTA B)', AIM: 'Aim/ADS (GTA LT)', FIRE: 'Fire (GTA RT)',
+    ITEMS: 'Weapon wheel (GTA LB)', 'ZIP!': 'Context/gadget (GTA RB)',
+    CROUCH: 'Crouch (GTA L3)', GAS: 'Accelerate (GTA RT)', BRAKE: 'Brake/reverse (GTA LT)',
+    HANDBRAKE: 'Handbrake (GTA A)'
+  }
+};
+
+/* Pure pad->action edges for one frame (standard-mapping indices,
+   same numbers as PAD in lib/jadon/jadon-input.js). down/prev are
+   boolean arrays; mode: 'foot' | 'drive'. Spec mirror of the live
+   wiring in jadon-input pollPad — tests pin both to this table. */
+export var GTA_PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7,
+  VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+export function gtaPadActions(down, prev, mode) {
+  down = down || []; prev = prev || [];
+  function e(i) { return !!down[i] && !prev[i]; }
+  var P = GTA_PAD, a = {};
+  if (mode === 'drive') {
+    a.handbrake = e(P.A) || e(P.LB); a.exitVehicle = e(P.Y);
+    a.cinematicHeld = !!down[P.B]; a.horn = e(P.L3);
+    a.lookBehindHeld = !!down[P.R3];
+    a.accelerate = !!down[P.RT]; a.brakeReverse = !!down[P.LT];
+    a.turboHeld = !!down[P.RB];
+    a.radioPrev = e(P.LEFT); a.radioNext = e(P.RIGHT);
+    a.weather = e(P.UP); a.lights = e(P.DOWN);
+  } else {
+    a.sprintHeld = !!down[P.A]; a.jump = e(P.X); a.enterExit = e(P.Y);
+    a.melee = e(P.B); a.reload = !!down[P.B] && !!down[P.LT];
+    a.aimHeld = !!down[P.LT]; a.fireHeld = !!down[P.RT];
+    a.weaponWheel = e(P.LB); a.context = e(P.RB); a.crouch = e(P.L3);
+    a.lookBehindHeld = !!down[P.R3];
+    a.emote = e(P.UP); a.dog = e(P.DOWN); a.weather = e(P.LEFT); a.tod = e(P.RIGHT);
+  }
+  a.map = e(P.VIEW); a.menu = e(P.MENU);
+  return a;
+}
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function num(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
@@ -58,7 +142,7 @@ function num(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
 export function stickVector(x, y, dz, curve, out) {
   out = out || { x: 0, y: 0, mag: 0 };
   dz = clamp(num(dz, 0.15), 0, 0.9);
-  curve = clamp(num(curve, 1.6), 0.5, 3);
+  curve = clamp(num(curve, 1.35), 0.5, 3); /* GTA/touch-fix spec curve (was 1.6) */
   x = num(x, 0); y = num(y, 0);
   var m = Math.sqrt(x * x + y * y);
   if (!(m > dz)) { out.x = 0; out.y = 0; out.mag = 0; return out; }
@@ -167,7 +251,7 @@ export function createContextStack(base) {
    are validated against known Street/FPS/Room/Menu actions. */
 export var SETTINGS_KEY = 'jerica-input-settings-v1';
 export var DEFAULT_SETTINGS = {
-  sensitivity: SENS_DEFAULT, invertY: false, deadzone: 0.15, curve: 1.6, bindings: {}
+  sensitivity: SENS_DEFAULT, invertY: false, deadzone: 0.15, curve: 1.35, bindings: {}
 };
 var KNOWN_ACTIONS = {};
 Object.keys(CONTEXTS).forEach(function (c) {
@@ -247,15 +331,23 @@ export function frameFromState(st, opts) {
     look: { x: lookX, y: lookY },
     pressed: {
       punch: !!(st.punch || st.slap), kick: !!st.kick, jump: !!st.jump,
-      crouch: !!st.crouch, interact: !!st.interact, fire: !!st.fire,
+      melee: !!st.slap, crouch: !!st.crouch, interact: !!st.interact, fire: !!st.fire,
       aim: !!st.aim, gadget: !!st.gadget, grab: !!st.grabTap,
-      reload: !!st.reload, swap: !!st.slotNext, menu: !!st.menu
+      reload: !!st.reload, swap: !!st.slotNext, menu: !!st.menu,
+      horn: !!st.horn, handbrake: !!st.handbrake, grenade: !!st.grenade
     },
     held: {
       jump: !!st.jumpHeld, crouch: !!st.crouchHeld, sprint: !!(st.sprint || st.sprintTap),
       fire: !!st.fireHeld, aim: !!st.aimHeld, interact: !!st.interactHeld,
-      gadget: !!st.gadgetHeld, grenade: !!st.grenadeHeld
+      gadget: !!st.gadgetHeld, grenade: !!st.grenadeHeld,
+      /* GTA R3 look-behind / drive-B cinematic: clean flags for the
+         core camera (jerica-game.js) to consume — see
+         docs/CONTROLS-GTA.md "Parent wiring". */
+      lookBehind: !!st.lookBehindHeld, cinematic: !!st.cinematicHeld,
+      handbrake: !!st.handbrakeHeld, boost: !!st.boost
     },
+    lookBehindHeld: !!st.lookBehindHeld,
+    cinematicHeld: !!st.cinematicHeld,
     fireValue: num(st.fireValue, 0), aimValue: num(st.aimValue, 0),
     rawLook: rawStick
   };

@@ -94,7 +94,7 @@ test('touch actions map to the same actions as the pad in every mode', () => {
   const byId = ctx => Object.fromEntries(touchButtonsForContext(ctx).map(b => [b.id, b]));
   assert.equal(byId('Street').tPunch.action, 'punch');
   assert.equal(byId('Street').tKick.action, 'kick');
-  assert.equal(byId('Street').tCrouch.label, 'DODGE');
+  assert.equal(byId('Street').tCrouch.label, 'CROUCH' /* GTA label (MEGA) */);
   assert.equal(byId('Room').tUse.label, 'GRAB');
   assert.equal(byId('Room').tPunch.label, 'STRIKE');
   assert.equal(byId('Room').tCrouch.label, 'SLAM');

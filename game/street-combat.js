@@ -17,7 +17,7 @@ import {
   frameFromState, createBuffer, bufferPress, bufferConsume,
   createTapTracker, tapStep, createContextStack, loadSettings,
   playHaptic
-} from './input-layer.js?v=22';
+} from './input-layer.js?v=24';
 
 export var CHAIN_WINDOW_S = 1.1;   /* keep a combo alive between hits */
 export var DODGE_TIME_S = 0.38;

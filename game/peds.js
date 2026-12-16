@@ -13,9 +13,10 @@
      Diamond Downtown plaza edge, 2 m clear of the nearest walls
      (ARCADE east face x42, STUDIO west face x-44, HOTEL north face
      z-44, apartment east wall x42).
-   - Walkers move 1-1.5 m/s, gentle turn at corners, simple walk bob
-     driven straight off the buildPerson pivots (no poseAvatar import:
-     that lives in jerica-game.js and would be circular).
+   - Walkers move 1-1.5 m/s, gentle turn at corners, realistic gait
+     from game/gait.js (heel-toe ankle, counter-swing, idle breathing,
+     blink, turn-in-place stepping) driven off the buildPerson pivots
+     (no poseAvatar import: that lives in jerica-game.js, circular).
    - NO player collision: peds are walk-through by design. Adding a
      collider per ped could trap Jerica between peds; the player walks
      straight through them. (See NOTES.md.)
@@ -27,7 +28,8 @@
    init self-registers update() via ctx.registerUpdate — do NOT register
    it a second time in the hook. $0. */
 import { buildPerson } from '/lib/jadon/jadon-characters.js';
-import { residentProfile, dialogueFor, reactionFor, canGreet } from './residents.js';
+import { residentProfile, residentAppearance, dialogueFor, reactionFor, canGreet } from './residents.js';
+import { gaitPose, turnStepPose, speedTo01, phaseRate, blinkAmount, applyGait } from './gait.js';
 
 /* ---------------- shared city grid (Phase A, all workers agree) -------- */
 export var ROAD_HALF = 10;        /* roads are 20 m wide */
@@ -84,14 +86,13 @@ export var PED_WALK_COUNT = 40;  /* 12 block loops x3 + plaza loop x4 */
 export var PED_COUNT = 44;       /* walkers + chatters */
 
 /* ---------------- deterministic variety (same seed, same person) -------- */
-var SKINS = ['#FFDFC4', '#F1C27D', '#E8B08A', '#C68642', '#A0663A', '#8D5524'];
-var HAIRS = ['#191008', '#2B1B0E', '#4A2C17', '#6B4423', '#8B5A2B', '#B5522A', '#D9B26F', '#E8E3D8'];
-var HAIR_STYLES = ['tousled', 'spiky', 'bun', 'curly', 'flattop', 'ponytail', 'waves', 'balding'];
-var EYES = ['#3A2A18', '#5A3A1A', '#2E5A2E', '#2A4A7A', '#6B6B6B'];
-var TOP_COLORS = ['#FF5252', '#FF9F1C', '#FFE14D', '#4CD964', '#2EC4B6', '#3A86FF', '#8338EC', '#FF5DA2', '#00B4D8', '#FFFFFF'];
-var TOP_TYPES = ['tee', 'tee', 'hoodie', 'jacket', 'uniform'];
-var BOTTOM_COLORS = ['#2B4C7E', '#3D3D3D', '#6B4F3A', '#1F7A8C', '#7A7A7A', '#22223B', '#5E548E'];
-var SHOE_COLORS = ['#222222', '#FFFFFF', '#B23A48', '#3A3A3A'];
+/* Look comes from residents.residentAppearance(seed): the named
+   resident and their body always match, visit after visit. */
+function pedSpec(seed) {
+  var spec = residentAppearance(seed);
+  spec.quality = 'crowd';
+  return spec;
+}
 
 function mulberry32(seed) {
   var a = seed >>> 0;
@@ -100,24 +101,6 @@ function mulberry32(seed) {
     var t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function pedSpec(seed) {
-  var rng = mulberry32(seed * 7919 + 101);
-  function pick(a) { return a[(rng() * a.length) | 0]; }
-  var adult = rng() > 0.22;
-  var topColor = pick(TOP_COLORS);
-  return {
-    id: 'ped-' + seed, quality: 'crowd', seed: seed,
-    height: adult ? 1.58 + rng() * 0.3 : 1.08 + rng() * 0.25,
-    build: adult ? pick(['slim', 'average', 'average', 'stocky']) : 'kid',
-    skin: pick(SKINS), hairColor: pick(HAIRS), hairStyle: pick(HAIR_STYLES),
-    eyeColor: pick(EYES), glasses: rng() < 0.12 ? 'clear' : undefined,
-    accent: pick(TOP_COLORS),
-    top: { type: pick(TOP_TYPES), color: topColor, sleeves: rng() < 0.4 ? 'long' : undefined },
-    bottom: { type: pick(['jeans', 'pants', 'pants', 'shorts']), color: pick(BOTTOM_COLORS) },
-    shoes: pick(SHOE_COLORS)
   };
 }
 
@@ -192,35 +175,54 @@ function makeChatter(scene, spot, seed, which) {
   };
 }
 
-/* Simple procedural walk: swing thighs/knees/arms off the pivots, bob
-   the hips. Mirrors poseAvatar's language (same pivot names) without
-   importing the game module. */
-function poseWalk(ped, dt) {
+/* Realistic gait (mega 2026-12-16): shared game/gait.js math —
+   heel-toe ankle roll, knee lift, counter arm swing with elbow
+   pump, torso/hips counter-rotation, flight bob. Phase advances
+   by ground speed (phaseRate) so feet plant instead of skating.
+   Scratch poses are module-level: update() allocates nothing. */
+var GAIT_SCRATCH = {};
+var TURN_SCRATCH = {};
+
+function blink(ped, t) {
   var piv = ped.pivots;
-  ped.phase += ped.speed * dt * 2.1;
-  var sw = Math.sin(ped.phase);
-  var sw2 = Math.sin(ped.phase + Math.PI);
-  if (piv.thighL) piv.thighL.rotation.x = sw * 0.55;
-  if (piv.thighR) piv.thighR.rotation.x = sw2 * 0.55;
-  if (piv.kneeL) piv.kneeL.rotation.x = Math.max(0, sw2) * 0.7;
-  if (piv.kneeR) piv.kneeR.rotation.x = Math.max(0, sw) * 0.7;
-  if (piv.shoulderL) piv.shoulderL.rotation.x = sw2 * 0.4;
-  if (piv.shoulderR) piv.shoulderR.rotation.x = sw * 0.4;
-  if (piv.spine) piv.spine.rotation.x = 0.05;
-  if (piv.hips) piv.hips.position.y = ped.hipY + Math.abs(Math.cos(ped.phase)) * 0.03;
+  if (!piv.eyelidL && !piv.eyelidR) return;
+  var k = 1 + blinkAmount(t, ped.seed) * 1.5;
+  if (piv.eyelidL) piv.eyelidL.scale.y = (piv.eyelidL.userData.restScaleY || 0.78) * k;
+  if (piv.eyelidR) piv.eyelidR.scale.y = (piv.eyelidR.userData.restScaleY || 0.78) * k;
 }
 
-function poseIdle(ped, t) {
-  var piv = ped.pivots;
-  var b = Math.sin(t * 1.3 + ped.seed) * 0.015;
-  if (piv.spine) piv.spine.rotation.x = 0.02 + b;
-  if (piv.shoulderL) piv.shoulderL.rotation.x = b;
-  if (piv.shoulderR) piv.shoulderR.rotation.x = b;
-  if (piv.head) piv.head.rotation.y = Math.sin(t * 0.45 + ped.seed * 1.7) * 0.18;
-  if (piv.thighL) piv.thighL.rotation.x = 0;
-  if (piv.thighR) piv.thighR.rotation.x = 0;
-  if (piv.kneeL) piv.kneeL.rotation.x = 0;
-  if (piv.kneeR) piv.kneeR.rotation.x = 0;
+function poseWalk(ped, dt, t) {
+  ped.phase += phaseRate(ped.speed) * dt;
+  var pose = gaitPose(ped.phase, speedTo01(ped.speed), t + ped.seed, GAIT_SCRATCH);
+  applyGait(ped.pivots, pose, {
+    hipY: ped.hipY, hipX: 0,
+    headYawExtra: Math.sin(t * 0.3 + ped.seed * 1.7) * 0.08
+  });
+  blink(ped, t);
+}
+
+/* Idle: breathing + weight shift + look-around + blink. If the ped
+   is turning in place (greet turn), feet shuffle via turnStepPose
+   instead of statue-rotating. turnRate: rad/s of heading change. */
+function poseIdle(ped, t, turnRate) {
+  var pose = gaitPose(0, 0, t + ped.seed, GAIT_SCRATCH);
+  applyGait(ped.pivots, pose, {
+    hipY: ped.hipY, hipX: 0,
+    headYawExtra: Math.sin(t * 0.45 + ped.seed * 1.7) * 0.2
+  });
+  if (turnRate) {
+    var ts = turnStepPose(turnRate, t + ped.seed, TURN_SCRATCH);
+    if (ts.active) {
+      var piv = ped.pivots;
+      if (piv.thighL) piv.thighL.rotation.x = ts.thighL;
+      if (piv.thighR) piv.thighR.rotation.x = ts.thighR;
+      if (piv.kneeL) piv.kneeL.rotation.x = ts.kneeL;
+      if (piv.kneeR) piv.kneeR.rotation.x = ts.kneeR;
+      if (piv.ankleL) piv.ankleL.rotation.x = ts.ankleL;
+      if (piv.ankleR) piv.ankleR.rotation.x = ts.ankleR;
+    }
+  }
+  blink(ped, t);
 }
 
 export function init(ctx) {
@@ -296,7 +298,7 @@ export function update(dt, t) {
       } else if (react === 'greet' && canGreet(nowMs, ped.lastGreetMs, state.lastGlobalGreetMs)) {
         ped.pauseT = 2.4;
         ped.heading = Math.atan2(player.x - ped.group.position.x, player.z - ped.group.position.z);
-        ped.group.rotation.y = ped.heading;
+        /* rotation eases in the pause branch (turn-in-place stepping) */
         if (state.ctx.toast) {
           var situation = (ped.talkTurn % 3 === 2) ? 'hint' : 'greet';
           state.ctx.toast('💬 ' + ped.profile.name + ' (' + ped.profile.role + '): "' + dialogueFor(ped.seed, situation, ped.talkTurn++) + '"', 3600);
@@ -310,13 +312,16 @@ export function update(dt, t) {
       ped.pauseT -= dt;
       ped.group.position.x += ped.dodgeX * dt * 2;
       ped.group.position.z += ped.dodgeZ * dt * 2;
-      poseIdle(ped, t || 0);
+      var turnDiff = wrapAngle(ped.heading - ped.group.rotation.y);
+      var turnStep = turnDiff * Math.min(1, 5 * dt);
+      ped.group.rotation.y += turnStep;
+      poseIdle(ped, t || 0, dt > 0 ? turnStep / dt : 0);
       continue;
     }
     if (ped.standing) {
       ped.group.position.x += ped.dodgeX * dt * 2;
       ped.group.position.z += ped.dodgeZ * dt * 2;
-      poseIdle(ped, t || 0); continue;
+      poseIdle(ped, t || 0, 0); continue;
     }
     loop = ped.loop;
     ped.segS += ped.speed * dt;
@@ -327,13 +332,13 @@ export function update(dt, t) {
     seg = loop.segs[ped.seg];
     ped.group.position.set(
       seg.x1 + seg.dx * ped.segS + ped.dodgeX,
-      Math.abs(Math.sin(ped.phase)) * 0.035,
+      0,
       seg.z1 + seg.dz * ped.segS + ped.dodgeZ
     );
     /* gentle turn toward the segment heading */
     var diff = wrapAngle(seg.heading - ped.heading);
     ped.heading += diff * Math.min(1, 4 * dt);
     ped.group.rotation.y = ped.heading;
-    poseWalk(ped, dt);
+    poseWalk(ped, dt, t || 0);
   }
 }

@@ -26,7 +26,7 @@
 import {
   frameFromState, createBuffer, bufferPress, bufferConsume,
   createContextStack, loadSettings, playHaptic
-} from './input-layer.js?v=22';
+} from './input-layer.js?v=24';
 import { residentProfile } from './residents.js';
 /* buildPerson is dynamic-imported in init(): its module graph uses
    absolute /lib paths that Node cannot resolve, and the pure logic
