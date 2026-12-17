@@ -84,12 +84,12 @@ import * as CustomizeMod from '/game/customize.js?v=17'; /* JC-P4-02: dialog sty
 import * as DadMod from '/game/dad.js?v=18'; /* JC-P4-01 drag-gate + JC-P4-02 timer/countdown/FIRE button; JC-OVERHAUL T3 weapons hook in fire() + T4 health segment (?v=5) */
 import * as WeaponsMod from '/game/weapons.js?v=31'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
 import * as GraphicsMod from '/game/graphics.js?v=19';
-import * as PhoneMod from '/game/phone.js?v=27'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
+import * as PhoneMod from '/game/phone.js?v=32'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
 import * as ControlsMod from '/game/controls.js?v=26'; /* JC-OVERHAUL T1 (re-integrated): touch-controls polish + settings (ctx.controls) */
 import * as AbilitiesMod from '/game/abilities.js?v=17'; /* JC-OVERHAUL T2 (re-integrated): CoD abilities math (crouch/slide) */
 import * as StreetMod from '/game/street-combat.js?v=25'; /* Xbox controls: street movement + unarmed combat (input-layer.js spec); ?v=20 context-ownership guard */
 import * as RoomMod from '/game/room-wrestling.js?v=25'; /* Xbox controls: conference-room wrestling (Room context); ?v=23 exit-mid-carry prop set-down (wrestling test pass); ?v=21 FPS entry-pad guard */
-import * as FpsMod from '/game/fps-weapons.js?v=31'; /* Xbox controls: armed first-person + equip switching (FPS context) */
+import * as FpsMod from '/game/fps-weapons.js?v=32'; /* Xbox controls: armed first-person + equip switching (FPS context) */
 import * as WebsMod from '/game/webs.js?v=18'; /* JC-P4-02 rebase: EDIT 4 pet check + WEB button moved (?v=3: content differs from live ?v=2) */
 import * as ClimbMod from '/game/climb.js?v=17';
 import * as PuppyMod from '/game/puppy.js?v=17';
@@ -116,7 +116,7 @@ import * as District3Mod from '/game/district3.js?v=17';
    Amusement Park, District 5 — Rainbow Residential Estates. Same
    wiring as T3: geometry in boot(), init(ctx) hooks with the rest. */
 import * as District4Mod from '/game/district4.js?v=17';
-import * as District5Mod from '/game/district5.js?v=17';
+import * as District5Mod from '/game/district5.js?v=32';
 /* JC-BUILD T4 (story campaign): the cutscene player + "The Night the
    Lights Went Out" — story defs register into missions.js below. */
 import * as CutsceneMod from '/game/cutscene.js?v=17';
@@ -491,6 +491,44 @@ export function depenetrate(x, z, r, colliders) {
   px = Math.max(-WORLD.half, Math.min(WORLD.half, px));
   pz = Math.max(-WORLD.half, Math.min(WORLD.half, pz));
   return { x: px, z: pz, clear: clear };
+}
+
+/* V32 (retest 2026-12-16): restored spawn faced a facade at close
+   range (boot yaw was always north; a save in Rainbow Estates stared
+   into Tangerine House, planter occluding her legs). Probe 8 headings
+   against the colliders and boot facing the clearest view; north is
+   kept whenever it already has >= 7 m clearance (fresh spawn and
+   open saves are unchanged). Pure — Node-testable. */
+export function rayClearance(x, z, dx, dz, colliders, maxDist) {
+  var best = maxDist || 30;
+  for (var i = 0; i < colliders.length; i++) {
+    var c = colliders[i], t0 = 0, t1 = best, ok = true;
+    var axes = [[x, dx, c.minX, c.maxX], [z, dz, c.minZ, c.maxZ]];
+    for (var a = 0; a < 2; a++) {
+      var o = axes[a][0], d = axes[a][1], mn = axes[a][2], mx = axes[a][3];
+      if (Math.abs(d) < 1e-9) { if (o < mn || o > mx) { ok = false; break; } }
+      else {
+        var ta = (mn - o) / d, tb = (mx - o) / d;
+        if (ta > tb) { var tt = ta; ta = tb; tb = tt; }
+        if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+        if (t0 > t1) { ok = false; break; }
+      }
+    }
+    if (ok && t0 > 0.001 && t0 < best) best = t0;
+  }
+  return best;
+}
+export function bootViewYaw(x, z, colliders) {
+  /* heading convention: forward = (sin yaw, cos yaw); PI = north */
+  var north = rayClearance(x, z, 0, -1, colliders, 30);
+  if (north >= 7) return Math.PI;
+  var bestYaw = Math.PI, bestClear = north;
+  for (var k = 1; k < 8; k++) {
+    var yaw = Math.PI + k * Math.PI / 4;
+    var clear = rayClearance(x, z, Math.sin(yaw), Math.cos(yaw), colliders, 30);
+    if (clear > bestClear + 0.5) { bestClear = clear; bestYaw = yaw; }
+  }
+  return bestYaw;
 }
 
 export function insideCafe(x, z) {
@@ -2354,6 +2392,10 @@ export function boot() {
   var _dep = depenetrate(player.x, player.z, 0.35, built.colliders);
   if (_dep.clear) { player.x = _dep.x; player.z = _dep.z; }
   else { player.x = WORLD.spawn.x; player.z = WORLD.spawn.z; }
+  /* V32: face the clearest view on boot instead of always north —
+     a save against a facade no longer replays staring into the wall. */
+  cam.yaw = bootViewYaw(player.x, player.z, built.colliders);
+  player.heading = cam.yaw;
   var _bootCam = computeCameraPosition({
     target: { x: player.x, y: 1.5, z: player.z }, yaw: cam.yaw, pitch: cam.pitch,
     dist: cam.dist, current: null, lastGood: null, dt: 0.016,

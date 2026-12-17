@@ -132,6 +132,44 @@ export function aimForward(yaw, pitch) {
     z: Math.cos(num(yaw, 0)) * cp
   };
 }
+/* V32 (retest 2026-12-16): ADS into a facade filled the screen and
+   the viewmodel became a black block — muzzle sits ~1.17 m ahead of
+   the eye (root z -0.45 + flash -0.72), so at collider distance
+   (0.35 m) it poked straight through the wall. Probe the colliders
+   ahead; when a wall is close, pull the eye back a little (only if
+   behind is clear), shrink + pull in + dip the viewmodel so the
+   muzzle stays in front of the wall face. Pure — Node-testable. */
+export function wallAheadDist(x, z, dx, dz, colliders, maxDist) {
+  var best = maxDist || 3;
+  if (!colliders) return best;
+  for (var i = 0; i < colliders.length; i++) {
+    var c = colliders[i], t0 = 0, t1 = best, ok = true;
+    var axes = [[x, dx, c.minX, c.maxX], [z, dz, c.minZ, c.maxZ]];
+    for (var a = 0; a < 2; a++) {
+      var o = axes[a][0], d = axes[a][1], mn = axes[a][2], mx = axes[a][3];
+      if (Math.abs(d) < 1e-9) { if (o < mn || o > mx) { ok = false; break; } }
+      else {
+        var ta = (mn - o) / d, tb = (mx - o) / d;
+        if (ta > tb) { var tt = ta; ta = tb; tb = tt; }
+        if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+        if (t0 > t1) { ok = false; break; }
+      }
+    }
+    if (ok && t0 > 0.001 && t0 < best) best = t0;
+  }
+  return best;
+}
+export function viewmodelWallAdjust(wallDist) {
+  var w = num(wallDist, 3);
+  if (w >= 1.25) return { scale: 1, zPull: 0, dip: 0, eyeBack: 0 };
+  var k = clamp((1.25 - w) / 0.9, 0, 1); /* 0 at 1.25 m, 1 at <=0.35 m */
+  return {
+    scale: 1 - 0.55 * k,
+    zPull: 0.27 * k,
+    dip: 0.16 * k,
+    eyeBack: 0.22 * k
+  };
+}
 export function fpsFov(zoom, adsBlend) {
   var adsFov = BASE_FOV / Math.max(1, num(zoom, 1));
   return lerp(HIP_FOV, adsFov, smoothstep(adsBlend));
@@ -890,6 +928,16 @@ function update(dt, t) {
     look: { x: p.x, y: (p.y || 0) + 1.5, z: p.z }, fov: BASE_FOV
   };
   var dir = aimDir();
+  /* V32: ADS wall collision — probe ahead/behind, back the eye off
+     a close facade (never into a wall behind) and shrink/dip the
+     viewmodel below so it cannot poke through. */
+  var _wall = wallAheadDist(p.x, p.z, dir.x, dir.z, G.colliders, 3);
+  var _wadj = viewmodelWallAdjust(_wall);
+  if (_wadj.eyeBack > 0) {
+    var _behind = wallAheadDist(p.x, p.z, -dir.x, -dir.z, G.colliders, 3);
+    var _back = Math.min(_wadj.eyeBack, Math.max(0, _behind - 0.3));
+    eye = { x: eye.x - dir.x * _back, y: eye.y, z: eye.z - dir.z * _back };
+  }
   var first = {
     pos: eye,
     look: { x: eye.x + dir.x * 10, y: eye.y + dir.y * 10, z: eye.z + dir.z * 10 },
@@ -925,8 +973,9 @@ function update(dt, t) {
         reloading: wst.reloading, reloadFrac: reloadFrac,
         swapFrac: wst.swapT > 0 ? clamp(wst.swapT / 0.25, 0, 1) : 0
       });
-      S.vmRoot.position.set(vp.x, vp.y, vp.z);
-      S.vmRoot.rotation.set(vp.rotX, vp.rotY, vp.rotZ);
+      S.vmRoot.position.set(vp.x, vp.y - _wadj.dip, vp.z + _wadj.zPull); /* V32 wall dip/pull */
+      S.vmRoot.scale.set(_wadj.scale, _wadj.scale, _wadj.scale);
+      S.vmRoot.rotation.set(vp.rotX - _wadj.dip * 1.6, vp.rotY, vp.rotZ); /* V32 muzzle dips at a wall */
       if (S.muzzle) {
         S.muzzle.visible = S.muzzleT > 0;
         if (S.muzzle.material) {

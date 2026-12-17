@@ -60,7 +60,7 @@ function start() {
      ?v=12 (JC-P4-02 rebase): dialog fix (game.css), DAD timer/countdown/
      FIRE button (dad/phone/webs ?v=3), Phase B LIFE + Phase C multiplayer,
      CSP peerjs connect-src. */
-  import('/game/jerica-game.js?v=31') /* V31: gun hand-attach/clip, Decorate/AIM landscape, saved-spawn depenetration + boot camera snap */.catch(showImportError);
+  import('/game/jerica-game.js?v=32') /* V32: build label, ADS wall collision, house slab detail, boot view clearance */.catch(showImportError);
 }
 
 function exitGame() {

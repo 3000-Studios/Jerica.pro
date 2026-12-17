@@ -180,19 +180,42 @@ export function buildDistrict5(T, H) {
     var roof = new T.Mesh(new T.ConeGeometry(7.6, 2.8, 4), std(hse.roof, 0.85));
     roof.position.set(hse.x, 5.4, hse.z); roof.rotation.y = Math.PI / 4;
     roof.scale.set(1, 1, 0.88); roof.castShadow = true; group.add(roof);
-    /* door + windows on the street face */
-    box(1.1, 2.2, 0.16, std('#5a3a22', 0.8), hse.x, 1.1, fz + face * 0.06, null, false);
+    /* door + windows on the street face. V32 (retest 2026-12-16):
+       the plain brown door box / cream window boxes read as detached
+       slabs protruding from the facade at close range. Now flush
+       (0.05 proud, was 0.14), framed, with handle, step and window
+       mullions so they read as door/windows from any distance. */
+    var trimMatH = std('#f4f0fa', 0.85);
+    box(1.34, 2.44, 0.1, trimMatH, hse.x, 1.22, fz + face * 0.03, null, false); /* door frame */
+    box(1.1, 2.2, 0.08, std('#5a3a22', 0.8), hse.x, 1.1, fz + face * 0.05, 'house-door', false);
+    box(0.86, 0.8, 0.03, std('#6e482a', 0.8), hse.x, 1.62, fz + face * 0.1, null, false); /* door panel */
+    box(0.86, 0.7, 0.03, std('#6e482a', 0.8), hse.x, 0.62, fz + face * 0.1, null, false);
+    var knob = new T.Mesh(new T.SphereGeometry(0.055, 8, 6), std('#ffd21f', 0.35));
+    knob.position.set(hse.x + 0.4, 1.05, fz + face * 0.14); group.add(knob);
+    box(1.5, 0.14, 0.55, std('#b9a8cc', 0.95), hse.x, 0.07, fz + face * 0.32, 'house-step', false);
     [-2.8, 2.8].forEach(function (off) {
-      var win = new T.Mesh(new T.BoxGeometry(1.3, 1.1, 0.12), winMat);
-      win.position.set(hse.x + off, 2.2, fz + face * 0.06); group.add(win);
+      box(1.5, 1.3, 0.09, trimMatH, hse.x + off, 2.2, fz + face * 0.03, null, false); /* window frame */
+      var win = new T.Mesh(new T.BoxGeometry(1.3, 1.1, 0.07), winMat);
+      win.position.set(hse.x + off, 2.2, fz + face * 0.05); group.add(win);
+      box(0.07, 1.1, 0.03, trimMatH, hse.x + off, 2.2, fz + face * 0.1, null, false); /* mullions */
+      box(1.3, 0.07, 0.03, trimMatH, hse.x + off, 2.2, fz + face * 0.1, null, false);
+      box(1.6, 0.1, 0.22, trimMatH, hse.x + off, 1.5, fz + face * 0.1, null, false); /* sill */
     });
     signPlane(hse.name, '#ffffff', 4.4, 0.7, hse.x, 3.4, fz + face * 0.14, face > 0 ? 0 : Math.PI, null);
     /* garden: front fence runs with a gate gap at the door path,
        flower dots, and the mailbox the collider list knows about */
     var gz = hse.z + face * 5.6;
     [-3.4, 3.4].forEach(function (off) {
-      var run = new T.Mesh(new T.BoxGeometry(3.4, 0.55, 0.09), fenceMat);
-      run.position.set(hse.x + off, 0.28, gz); group.add(run);
+      /* V32: pickets + rails instead of one solid slab (read as a
+         gray slab intruding at close range in the retest). */
+      for (var pk = -1.55; pk <= 1.56; pk += 0.39) {
+        var picket = new T.Mesh(new T.BoxGeometry(0.13, 0.62, 0.05), fenceMat);
+        picket.position.set(hse.x + off + pk, 0.31, gz); group.add(picket);
+      }
+      [0.18, 0.48].forEach(function (ry) {
+        var rail = new T.Mesh(new T.BoxGeometry(3.4, 0.09, 0.04), fenceMat);
+        rail.position.set(hse.x + off, ry, gz - face * 0.05); group.add(rail);
+      });
     });
     var flowerCols = ['#ff5da2', '#ffd21f', '#ff7a1a'];
     for (var fi = 0; fi < 3; fi++) {
