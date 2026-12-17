@@ -43,11 +43,16 @@ var QUALITY_LABEL = { high: 'High', medium: 'Med', low: 'Low' };
    X ±134.2, Y ±107.6; buildings+cafe alone need X ±56, Y ±59. The
    ±135/±110 box covers the whole playable area with margin; depth
    ±80 around the target plane, sun 112 m out -> near 20 / far 260. */
+/* perf wave (Boss 2026-12-16): player-following ±60 m shadow box
+   (recentered in update(), texel-snapped to 1 m) instead of the static
+   whole-city ±135/±110 box — far fewer casters redrawn per frame and
+   sharper shadows near the player. High map 2048 -> 1536. */
 var SHADOW = {
-  left: -135, right: 135, top: 110, bottom: -110, near: 20, far: 260,
+  left: -60, right: 60, top: 60, bottom: -60, near: 5, far: 320,
   bias: -0.0004, normalBias: 0.05,
-  mapSize: { high: 2048, medium: 1024, low: 1024 }
+  mapSize: { high: 1536, medium: 1024, low: 1024 }
 };
+var PIXEL_CAP = { high: 1.5, medium: 1.25, low: 1.25 };
 
 /* Rain puddles: flat discs on open ground, clear of every building
    footprint, the cafe, and the street centre lines. No colliders. */
@@ -66,6 +71,7 @@ var state = {
   puddles: null, puddleMats: [],
   processed: null,          /* WeakSet of meshes already flag-swept */
   sweepTimer: 0, audit: null, hudEl: null, hudBtns: {},
+  shadowCenter: { x: 0, z: 0 }, pixelCap: null, frameAcc: 0, frameCount: 0, shadowStep: 0,
   day: { enabled: true, t: 0.32, length: 600, persistTimer: 0, hemi: null },
   ready: false
 };
@@ -146,6 +152,53 @@ export function update(dt, t) {
   try {
     if (!state.ready || !state.G || !state.G.scene) return;
     advanceDayCycle(typeof dt === 'number' ? dt : 0);
+    /* perf wave: recenter the ±60 m shadow box on the player (1 m snap). */
+    try {
+      var pl = state.G.player;
+      if (pl && state.sun && isFinite(pl.x) && isFinite(pl.z)) {
+        var sx = Math.round(pl.x), sz = Math.round(pl.z);
+        if (sx !== state.shadowCenter.x || sz !== state.shadowCenter.z) {
+          var ddx = sx - state.shadowCenter.x, ddz = sz - state.shadowCenter.z;
+          state.shadowCenter.x = sx; state.shadowCenter.z = sz;
+          if (!state.day.enabled) {
+            state.sun.position.x += ddx; state.sun.position.z += ddz;
+          } else {
+            advanceDayCycle(0); /* re-place sun around the new center now */
+          }
+          if (state.sun.target) {
+            state.sun.target.position.set(sx, 0, sz);
+            state.sun.target.updateMatrixWorld();
+          }
+        }
+      }
+    } catch (e) { /* shadow follow must never break the frame */ }
+    /* perf wave: adaptive step-down. Avg frame >24 ms over 120 frames
+       lowers the pixel-ratio cap by 0.25 (floor 1.0), then shadow map.
+       Never steps up mid-session. Persisted in save.graphics. */
+    try {
+      if (typeof dt === 'number' && dt > 0 && dt < 0.049) {
+        state.frameAcc += dt; state.frameCount++;
+        if (state.frameCount >= 120) {
+          var avgMs = (state.frameAcc / state.frameCount) * 1000;
+          state.frameAcc = 0; state.frameCount = 0;
+          if (avgMs > 24) {
+            var cap = state.pixelCap != null ? state.pixelCap : (PIXEL_CAP[state.quality] || 1.25);
+            if (cap > 1.0) {
+              state.pixelCap = Math.max(1.0, cap - 0.25);
+              if (state.save && state.save.graphics) state.save.graphics.pixelCap = state.pixelCap;
+              if (state.ctx && typeof state.ctx.persist === 'function') state.ctx.persist();
+              applyQuality(state.quality, false);
+              warn('adaptive: avg frame ' + avgMs.toFixed(1) + 'ms, pixel cap -> ' + state.pixelCap);
+            } else if (state.shadowStep < 1 && state.sun && state.quality !== 'low') {
+              state.shadowStep = 1;
+              if (state.sun.shadow.map) { try { state.sun.shadow.map.dispose(); } catch (e) { /* ignore */ } state.sun.shadow.map = null; }
+              state.sun.shadow.mapSize.set(512, 512);
+              warn('adaptive: avg frame ' + avgMs.toFixed(1) + 'ms, shadow map -> 512');
+            }
+          }
+        }
+      }
+    } catch (e) { /* adaptive must never break the frame */ }
     state.sweepTimer += (typeof dt === 'number' ? dt : 0);
     if (state.sweepTimer >= 2) {
       state.sweepTimer = 0;
@@ -216,7 +269,7 @@ function advanceDayCycle(dt) {
   try {
     state.day.t = (state.day.t + dt / DAY_LENGTH) % 1;
     var d = dayCycleState(state.day.t);
-    state.sun.position.set(d.sunX, d.sunY, d.sunZ);
+    state.sun.position.set(d.sunX + state.shadowCenter.x, d.sunY, d.sunZ + state.shadowCenter.z); /* perf wave: sun follows shadow box */
     if (state.sun.color && typeof state.sun.color.setHex === 'function') state.sun.color.setHex(d.sunColor);
     state.sun.intensity = d.sunI;
     if (!state.day.hemi && state.G && state.G.scene) {
@@ -304,6 +357,11 @@ function findSun(scene) {
 
 function fixShadowCamera(sun) {
   try {
+    /* perf wave: shadow target must be in the scene graph or its
+       matrixWorld never updates when we recenter it on the player. */
+    if (sun.target && !sun.target.parent && state.G && state.G.scene) {
+      state.G.scene.add(sun.target);
+    }
     var cam = sun.shadow.camera;
     cam.left = SHADOW.left; cam.right = SHADOW.right;
     cam.top = SHADOW.top; cam.bottom = SHADOW.bottom;
@@ -328,6 +386,20 @@ function applyQuality(level, announce) {
   try {
     var renderer = G.renderer, sun = state.sun;
     var shadowsOn = level !== 'low';
+    /* perf wave: pixel-ratio cap by quality, adaptive cap wins if lower. */
+    try {
+      if (state.pixelCap == null && state.save && state.save.graphics &&
+          typeof state.save.graphics.pixelCap === 'number') {
+        state.pixelCap = state.save.graphics.pixelCap;
+      }
+      var cap = PIXEL_CAP[level] || 1.25;
+      if (state.pixelCap != null) cap = Math.min(cap, state.pixelCap);
+      var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+      renderer.setPixelRatio(Math.min(dpr, cap));
+      var cw = renderer.domElement && renderer.domElement.clientWidth;
+      var ch = renderer.domElement && renderer.domElement.clientHeight;
+      if (cw && ch) renderer.setSize(cw, ch);
+    } catch (e) { /* pixel cap is best-effort */ }
     /* toggling shadowMap.enabled at runtime requires a material refresh */
     if (renderer.shadowMap.enabled !== shadowsOn) {
       renderer.shadowMap.enabled = shadowsOn;
@@ -340,7 +412,7 @@ function applyQuality(level, announce) {
     }
     if (sun) {
       sun.castShadow = shadowsOn;
-      var size = SHADOW.mapSize[level] || 1024;
+      var size = state.shadowStep >= 1 ? 512 : (SHADOW.mapSize[level] || 1024);
       if (!sun.shadow.mapSize || sun.shadow.mapSize.x !== size) {
         if (sun.shadow.map) { try { sun.shadow.map.dispose(); } catch (e) { /* ignore */ } sun.shadow.map = null; }
         sun.shadow.mapSize.set(size, size);

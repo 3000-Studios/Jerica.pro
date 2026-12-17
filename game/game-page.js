@@ -60,7 +60,7 @@ function start() {
      ?v=12 (JC-P4-02 rebase): dialog fix (game.css), DAD timer/countdown/
      FIRE button (dad/phone/webs ?v=3), Phase B LIFE + Phase C multiplayer,
      CSP peerjs connect-src. */
-  import('/game/jerica-game.js?v=27') /* V27 perfection wave */.catch(showImportError);
+  import('/game/jerica-game.js?v=28') /* V28 perf wave: closer start, lag fixes */.catch(showImportError);
 }
 
 function exitGame() {

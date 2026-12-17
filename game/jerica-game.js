@@ -83,7 +83,7 @@ import * as ShopMod from '/game/shop.js?v=17'; /* JC-P4-02: dialog styles moved 
 import * as CustomizeMod from '/game/customize.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as DadMod from '/game/dad.js?v=18'; /* JC-P4-01 drag-gate + JC-P4-02 timer/countdown/FIRE button; JC-OVERHAUL T3 weapons hook in fire() + T4 health segment (?v=5) */
 import * as WeaponsMod from '/game/weapons.js?v=25'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
-import * as GraphicsMod from '/game/graphics.js?v=18';
+import * as GraphicsMod from '/game/graphics.js?v=19';
 import * as PhoneMod from '/game/phone.js?v=27'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
 import * as ControlsMod from '/game/controls.js?v=26'; /* JC-OVERHAUL T1 (re-integrated): touch-controls polish + settings (ctx.controls) */
 import * as AbilitiesMod from '/game/abilities.js?v=17'; /* JC-OVERHAUL T2 (re-integrated): CoD abilities math (crouch/slide) */
@@ -610,8 +610,8 @@ export function clampCameraDist(hitDist) {
 export function computeCameraPosition(o) {
   var target = o.target;
   var yaw = (o.yaw != null && isFinite(o.yaw)) ? o.yaw : Math.PI;
-  var pitch = (o.pitch != null && isFinite(o.pitch)) ? o.pitch : 0.32;
-  var dist = (o.dist != null && isFinite(o.dist) && o.dist > 0) ? o.dist : 6.5;
+  var pitch = (o.pitch != null && isFinite(o.pitch)) ? o.pitch : 0.26; /* perf wave: closer start */
+  var dist = (o.dist != null && isFinite(o.dist) && o.dist > 0) ? o.dist : 4.2; /* perf wave: closer start (was 6.5) */
   var lastGood = (o.lastGood && isFinite(o.lastGood.x) && isFinite(o.lastGood.y) && isFinite(o.lastGood.z)) ? o.lastGood : null;
   var dt = (isFinite(o.dt) && o.dt > 0) ? o.dt : 0.016;
   var raycast = (typeof o.raycast === 'function') ? o.raycast : null;
@@ -2171,7 +2171,7 @@ export function boot() {
   } catch (e) {
     throw new Error('WebGL is not available in this browser (' + (e && e.message ? e.message : 'unknown') + ')');
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); /* perf wave: cap 1.5 (was 2 = 4x pixels on phones); graphics.js quality/adaptive may lower further */
   renderer.setSize(stage.clientWidth || window.innerWidth, stage.clientHeight || window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -2181,10 +2181,10 @@ export function boot() {
   stage.appendChild(renderer.domElement);
 
   var scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xe8a0c8, 100, 1100); /* JC-P4-00: 1000 m city */
+  scene.fog = new THREE.Fog(0xe8a0c8, 80, 700); /* perf wave: fog 80..700 (was 100..1100) */
 
-  var camera = new THREE.PerspectiveCamera(64, 1, 0.1, 2000); /* JC-P4-00: 1000 m city */
-  camera.position.set(0, 4, 34);
+  var camera = new THREE.PerspectiveCamera(64, 1, 0.1, 900); /* perf wave: far 900 (was 2000) */
+  camera.position.set(0, 4, 34); /* provisional; reset from spawn below once player/cam exist */
 
   /* lights */
   var hemi = new THREE.HemisphereLight(0xffd9f2, 0x4a6a4a, 0.9);
@@ -2202,6 +2202,7 @@ export function boot() {
   setLoader('Placing Jerica…');
   var built = buildDistrict();
   scene.add(built.group);
+  var districtGroups = [built.group]; /* perf wave: distance-culled in step() */
   /* JC-BUILD T3: Districts 2 + 3 geometry, built with the same
      helpers so the city reads as one place. Their colliders and
      camera-solid meshes merge into the District 1 sets BEFORE G is
@@ -2219,6 +2220,7 @@ export function boot() {
       var d = spec[1][spec[2]](THREE, districtHelpers);
       if (d && d.group) {
         scene.add(d.group);
+        districtGroups.push(d.group);
         built.colliders = built.colliders.concat(d.colliders || []);
         built.solidMeshes = built.solidMeshes.concat(d.solidMeshes || []);
       }
@@ -2251,7 +2253,9 @@ export function boot() {
     y: 0, vy: 0, grounded: true,
     vx: 0, vz: 0, heading: WORLD.spawn.yaw, walkPhase: 0
   };
-  var cam = { yaw: WORLD.spawn.yaw, pitch: 0.32, dist: 6.5 };
+  var cam = { yaw: WORLD.spawn.yaw, pitch: 0.26, dist: 4.2 }; /* perf wave: closer start view (was pitch 0.32, dist 6.5) */
+  var _startCam = cameraDesired({ x: player.x, y: 1.6, z: player.z }, cam.yaw, cam.pitch, cam.dist);
+  camera.position.set(_startCam.x, Math.max(_startCam.y, 1.2), _startCam.z);
   jerica.position.set(player.x, 0, player.z);
   jerica.rotation.y = player.heading;
 
@@ -2280,7 +2284,7 @@ export function boot() {
     solidMeshes: built.solidMeshes, foundCafe: !!(save && save.foundCafe),
     hudVisible: !(save && save.hudMode && save.hudMode !== 'show'), hudMode: (save && save.hudMode) || 'show', errors: 0, lastSave: 0, clock: new THREE.Clock(),
     raycaster: new THREE.Raycaster(), tmpV: new THREE.Vector3(),
-    save: save, moduleUpdates: [], p3: null
+    save: save, moduleUpdates: [], p3: null, districtGroups: districtGroups, _cullTimer: 0
   };
 
   /* HUD wiring */
@@ -2903,6 +2907,28 @@ function step() {
         if (!_mu._logged) _mu._logged = {};
         if (!_mu._logged[_mi]) { _mu._logged[_mi] = true; console.error('[jerica-game] module update failed:', err); }
       }
+    }
+  }
+
+  /* perf wave: district distance culling, rechecked 2x/sec. Colliders
+     and solidMeshes are untouched; only rendering visibility toggles. */
+  G._cullTimer = (G._cullTimer || 0) + dt;
+  if (G._cullTimer >= 0.5 && G.districtGroups) {
+    G._cullTimer = 0;
+    for (var _di = 0; _di < G.districtGroups.length; _di++) {
+      var _dg = G.districtGroups[_di];
+      if (!_dg) continue;
+      if (!_dg.userData._cullCenter) {
+        try {
+          var _bb = new THREE.Box3().setFromObject(_dg);
+          var _bc = _bb.getCenter(new THREE.Vector3());
+          var _bs = _bb.getSize(new THREE.Vector3());
+          _dg.userData._cullCenter = { x: _bc.x, z: _bc.z, r: Math.max(_bs.x, _bs.z) / 2 };
+        } catch (e) { _dg.userData._cullCenter = { x: 0, z: 0, r: 1e9 }; }
+      }
+      var _cc = _dg.userData._cullCenter;
+      var _dx = p.x - _cc.x, _dz = p.z - _cc.z;
+      _dg.visible = (Math.sqrt(_dx * _dx + _dz * _dz) - _cc.r) <= 450;
     }
   }
 
