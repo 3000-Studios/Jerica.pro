@@ -82,14 +82,14 @@ import * as ApartmentMod from '/game/apartment.js?v=17';
 import * as ShopMod from '/game/shop.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as CustomizeMod from '/game/customize.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as DadMod from '/game/dad.js?v=18'; /* JC-P4-01 drag-gate + JC-P4-02 timer/countdown/FIRE button; JC-OVERHAUL T3 weapons hook in fire() + T4 health segment (?v=5) */
-import * as WeaponsMod from '/game/weapons.js?v=25'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
+import * as WeaponsMod from '/game/weapons.js?v=26'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
 import * as GraphicsMod from '/game/graphics.js?v=19';
 import * as PhoneMod from '/game/phone.js?v=27'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
 import * as ControlsMod from '/game/controls.js?v=26'; /* JC-OVERHAUL T1 (re-integrated): touch-controls polish + settings (ctx.controls) */
 import * as AbilitiesMod from '/game/abilities.js?v=17'; /* JC-OVERHAUL T2 (re-integrated): CoD abilities math (crouch/slide) */
 import * as StreetMod from '/game/street-combat.js?v=25'; /* Xbox controls: street movement + unarmed combat (input-layer.js spec); ?v=20 context-ownership guard */
 import * as RoomMod from '/game/room-wrestling.js?v=25'; /* Xbox controls: conference-room wrestling (Room context); ?v=23 exit-mid-carry prop set-down (wrestling test pass); ?v=21 FPS entry-pad guard */
-import * as FpsMod from '/game/fps-weapons.js?v=25'; /* Xbox controls: armed first-person + equip switching (FPS context) */
+import * as FpsMod from '/game/fps-weapons.js?v=26'; /* Xbox controls: armed first-person + equip switching (FPS context) */
 import * as WebsMod from '/game/webs.js?v=18'; /* JC-P4-02 rebase: EDIT 4 pet check + WEB button moved (?v=3: content differs from live ?v=2) */
 import * as ClimbMod from '/game/climb.js?v=17';
 import * as PuppyMod from '/game/puppy.js?v=17';
@@ -425,23 +425,38 @@ export function buildColliders() {
 /* Circle (player) vs AABB, axis-separated so sliding along walls works.
    Returns the corrected {x, z}. Pure math — Node-testable. */
 export function resolveMove(x, z, nx, nz, r, colliders) {
-  var px = nx, pz = nz;
+  /* V29 (play-test 2026-12-16): axis-SEQUENTIAL resolution. The old
+     version tested both axes against the OLD position, so a diagonal
+     corner entry (old x outside + old z outside, new x+z inside)
+     satisfied neither push-out condition and the player entered the
+     facade geometry (Neon Arcade). Now: move X first at old z and
+     resolve, then move Z at the resolved x and resolve — a corner
+     can never slip both checks. A final depenetration pass ejects
+     anyone already inside a collider (spawn/save/teleport overlap)
+     through the nearest face. */
+  var px = nx, pz = z;
   var i, c;
   for (i = 0; i < colliders.length; i++) {
     c = colliders[i];
     if (pz + r > c.minZ && pz - r < c.maxZ && px + r > c.minX && px - r < c.maxX) {
-      /* X move caused the hit: push back out on X, keep Z */
-      if (nx + r > c.minX && nx - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) {
-        px = (nx > (c.minX + c.maxX) / 2) ? c.maxX + r : c.minX - r;
-      }
+      px = (x >= (c.minX + c.maxX) / 2) ? c.maxX + r : c.minX - r;
+    }
+  }
+  pz = nz;
+  for (i = 0; i < colliders.length; i++) {
+    c = colliders[i];
+    if (px + r > c.minX && px - r < c.maxX && pz + r > c.minZ && pz - r < c.maxZ) {
+      pz = (z >= (c.minZ + c.maxZ) / 2) ? c.maxZ + r : c.minZ - r;
     }
   }
   for (i = 0; i < colliders.length; i++) {
     c = colliders[i];
-    if (px + r > c.minX && px - r < c.maxX && pz + r > c.minZ && pz - r < c.maxZ) {
-      if (nz + r > c.minZ && nz - r < c.maxZ && x + r > c.minX && x - r < c.maxX) {
-        pz = (nz > (c.minZ + c.maxZ) / 2) ? c.maxZ + r : c.minZ - r;
-      }
+    if (px > c.minX - r && px < c.maxX + r && pz > c.minZ - r && pz < c.maxZ + r &&
+        px > c.minX && px < c.maxX && pz > c.minZ && pz < c.maxZ) {
+      var dl = px - c.minX, dr = c.maxX - px, dn = pz - c.minZ, ds = c.maxZ - pz;
+      var m = Math.min(dl, dr, dn, ds);
+      if (m === dl) px = c.minX - r; else if (m === dr) px = c.maxX + r;
+      else if (m === dn) pz = c.minZ - r; else pz = c.maxZ + r;
     }
   }
   px = Math.max(-WORLD.half, Math.min(WORLD.half, px));
@@ -545,6 +560,14 @@ export function sanitizeCameraPos(pos, fallback) {
   return { x: x, y: y, z: z };
 }
 
+/* V29: vertical FOV by aspect. Landscape keeps 64; portrait widens
+   toward 82 so horizontal FOV (and Jerica's proportions in frame)
+   survive a tall phone screen. Pure — Node-testable. */
+export function responsiveFov(aspect) {
+  if (!isFinite(aspect) || aspect <= 0) return 64;
+  if (aspect >= 1) return 64;
+  return Math.min(82, 64 + (1 - aspect) * 38);
+}
 export function cameraDesired(target, yaw, pitch, dist) {
   var cp = Math.cos(pitch), sp = Math.sin(pitch);
   return {
@@ -2183,7 +2206,16 @@ export function boot() {
   var scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xe8a0c8, 80, 700); /* perf wave: fog 80..700 (was 100..1100) */
 
-  var camera = new THREE.PerspectiveCamera(64, 1, 0.1, 900); /* perf wave: far 900 (was 2000) */
+  /* V29 portrait framing (play-test 2026-12-16): the camera was created
+     with aspect 1 and only corrected on window resize, so on a portrait
+     phone the square frustum rendered into a tall canvas — model tall
+     and razor-thin, head cropped behind the HUD. Create with the real
+     aspect and a responsive vertical FOV (portrait widens so the
+     horizontal view survives), and remember the base FOV on the camera
+     so weapons/ADS restore THIS value, not a hardcoded 64. */
+  var _vw = stage.clientWidth || window.innerWidth, _vh = stage.clientHeight || window.innerHeight;
+  var camera = new THREE.PerspectiveCamera(responsiveFov(_vw / _vh), _vw / _vh, 0.1, 900);
+  camera.userData.baseFov = camera.fov;
   camera.position.set(0, 4, 34); /* provisional; reset from spawn below once player/cam exist */
 
   /* lights */
@@ -2376,7 +2408,10 @@ export function boot() {
 
   window.addEventListener('resize', function () {
     var w = stage.clientWidth || window.innerWidth, h = stage.clientHeight || window.innerHeight;
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    camera.aspect = w / h;
+    camera.fov = responsiveFov(camera.aspect);
+    camera.userData.baseFov = camera.fov;
+    camera.updateProjectionMatrix();
     renderer.setSize(w, h);
   });
 
@@ -2832,7 +2867,10 @@ function step() {
   var _camYaw = G.cam.yaw + (st.lookBehindHeld ? Math.PI : 0) +
     (st.cinematicHeld ? Math.sin(t * 0.35) * 0.9 : 0);
   var _cam = computeCameraPosition({
-    target: _target, yaw: _camYaw, pitch: G.cam.pitch, dist: G.cam.dist,
+    target: _target, yaw: _camYaw, pitch: G.cam.pitch,
+    /* V29: portrait pullback — at dist 4.2 on a tall phone Jerica filled
+       the frame height and her head sat under the top HUD/GFX pill. */
+    dist: G.cam.dist * (G.camera.aspect < 0.8 ? 1.45 : (G.camera.aspect < 1 ? 1.2 : 1)),
     current: { x: G.camera.position.x, y: G.camera.position.y, z: G.camera.position.z },
     lastGood: G._lastGoodCam || null, dt: dt,
     raycast: function (origin, dir, far) {
@@ -2848,7 +2886,7 @@ function step() {
   /* FPS equip blend starts from this exact third-person pose */
   G._thirdPersonCam = {
     pos: { x: _cam.pos.x, y: _cam.pos.y, z: _cam.pos.z },
-    look: { x: _target.x, y: _target.y, z: _target.z }, fov: 64
+    look: { x: _target.x, y: _target.y, z: _target.z }, fov: (G.camera.userData.baseFov || 64)
   };
 
   /* JC-P4-01: one-time door hint when the player reaches the north

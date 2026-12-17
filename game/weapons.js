@@ -400,7 +400,8 @@ export function init(ctx) {
       } catch (e) { /* ignore */ }
       var cam = G.camera;
       if (cam) {
-        var targetFov = wantAds ? baseFov / w.zoom : baseFov;
+        var _bf = (cam.userData && cam.userData.baseFov) || baseFov; /* V29 responsive portrait FOV */
+        var targetFov = wantAds ? _bf / w.zoom : _bf;
         S.fov += (targetFov - S.fov) * Math.min(1, dt * 10);
         if (Math.abs(targetFov - S.fov) < 0.01) S.fov = targetFov;
         if (Math.abs(cam.fov - S.fov) > 0.01) {

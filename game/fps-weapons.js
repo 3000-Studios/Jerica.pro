@@ -671,8 +671,9 @@ function restoreThirdPerson(G) {
     if (G.jerica) G.jerica.visible = true;
     if (S.vmRoot) S.vmRoot.visible = false;
     if (S.wxWorld) S.wxWorld.visible = true;
-    if (G.camera && Math.abs(G.camera.fov - BASE_FOV) > 0.01) {
-      G.camera.fov = BASE_FOV;
+    var _bf2 = (G.camera && G.camera.userData && G.camera.userData.baseFov) || BASE_FOV; /* V29 */
+    if (G.camera && Math.abs(G.camera.fov - _bf2) > 0.01) {
+      G.camera.fov = _bf2;
       G.camera.updateProjectionMatrix();
     }
     G.fpsActive = false;
