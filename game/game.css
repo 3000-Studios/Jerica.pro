@@ -382,3 +382,33 @@ body.big-text .hbtn { font-size: 1.02rem; }
 @media (pointer: coarse) and (orientation: portrait) {
   #gfxQuality { right: auto; left: .75rem; }
 }
+
+/* ---- V30 portrait HUD rework (retest 2026-12-16 886x1920) ----
+   V29 CSS never reached the retest browser: index.html still linked
+   game.css?v=28 (cached). V30 bumps css/page/game to ?v=30 AND
+   reworks portrait for ANY pointer (emulated/desktop portrait too,
+   not just coarse): objective capped left, top-right buttons wrap in
+   a narrow column, right rail below them, GFX pill bottom-left above
+   the paintball chip, paintball chip centred above touch strip,
+   skateboard/decorate clear of counters and FIRE. */
+@media (orientation: portrait) {
+  .hud--tl { top:.5rem; left:.5rem; max-width:56vw; gap:.35rem; }
+  .objective { max-width:56vw; font-size:.85rem; padding:.45rem .65rem; }
+  .where { max-width:56vw; font-size:.78rem; }
+  .hud--tr { top:.5rem; right:.5rem; flex-wrap:wrap; justify-content:flex-end; max-width:42vw; gap:.35rem; }
+  .hud--tr .hbtn { padding:.3rem .55rem; font-size:.78rem; min-height:38px; }
+  .hudbtn { right:.5rem !important; transform:scale(.88); transform-origin:top right; }
+  #hudBtn { top:8.2rem !important; bottom:auto !important; }
+  #jerica-phonebtn { top:10.9rem !important; bottom:auto !important; }
+  #jerica-friendsbtn { top:13.6rem !important; bottom:auto !important; }
+  #gfxQuality { left:.5rem !important; right:auto !important; top:auto !important; bottom:15.2rem !important; max-width:52vw; font-size:.75rem; }
+  #wxChip { left:50% !important; right:auto !important; bottom:10.6rem !important; transform:translateX(-50%); font-size:.8rem; padding:.3rem .6rem; white-space:nowrap; }
+  #wxChip .wxChip__hint { display:none; }
+  #fpsHud { right:.5rem !important; bottom:10.6rem !important; min-width:0; font-size:.85rem; }
+  #boardBtn { left:.5rem !important; right:auto !important; top:auto !important; bottom:18.4rem !important; }
+  #apt-decorate-toggle { right:.5rem !important; bottom:16.4rem !important; }
+  #webBtn { top:300px !important; transform:scale(.82); transform-origin:left top; }
+  #dadFireBtn { top:372px !important; transform:scale(.82); transform-origin:left top; }
+  .toast { top:9.5rem; max-width:84vw; font-size:.9rem; }
+  #hint { display:none; }
+}

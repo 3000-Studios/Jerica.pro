@@ -638,13 +638,44 @@ export function computeCameraPosition(o) {
   var lastGood = (o.lastGood && isFinite(o.lastGood.x) && isFinite(o.lastGood.y) && isFinite(o.lastGood.z)) ? o.lastGood : null;
   var dt = (isFinite(o.dt) && o.dt > 0) ? o.dt : 0.016;
   var raycast = (typeof o.raycast === 'function') ? o.raycast : null;
+  /* V30: collider-AABB clamp. Raycast vs solidMeshes missed facades
+     (group children / backfaces), so the camera parked inside wall
+     geometry while movement correctly stopped. Segment-vs-AABB slab
+     test in XZ against the same colliders that stop the player;
+     nearest entry distance wins, merged with the mesh raycast. */
+  function colliderHit(from, to) {
+    var cols = o.colliders; if (!cols || !cols.length) return null;
+    var dx = to.x - from.x, dz = to.z - from.z;
+    var len = Math.sqrt(dx * dx + (to.y - from.y) * (to.y - from.y) + dz * dz);
+    if (len <= 0.01) return null;
+    var best = null;
+    for (var i = 0; i < cols.length; i++) {
+      var c = cols[i], t0 = 0, t1 = 1, okc = true;
+      var axes = [[from.x, dx, c.minX, c.maxX], [from.z, dz, c.minZ, c.maxZ]];
+      for (var a = 0; a < 2; a++) {
+        var o0 = axes[a][0], d = axes[a][1], mn = axes[a][2], mx = axes[a][3];
+        if (Math.abs(d) < 1e-9) { if (o0 < mn || o0 > mx) { okc = false; break; } }
+        else {
+          var ta = (mn - o0) / d, tb = (mx - o0) / d;
+          if (ta > tb) { var tt = ta; ta = tb; tb = tt; }
+          if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+          if (t0 > t1) { okc = false; break; }
+        }
+      }
+      if (okc && t0 > 0.001 && t0 < 1) { var hd = t0 * len; if (best == null || hd < best) best = hd; }
+    }
+    return best;
+  }
   function rayHit(from, to) {
-    if (!raycast) return null;
+    var ch = colliderHit(from, to);
+    if (!raycast) return ch;
     var dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
     var len = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (len <= 0.01) return null;
     var h = raycast(from, { x: dx / len, y: dy / len, z: dz / len }, len);
-    return (h != null && isFinite(h)) ? h : null;
+    h = (h != null && isFinite(h)) ? h : null;
+    if (ch != null && (h == null || ch < h)) h = ch;
+    return h;
   }
   function segLen(a, b) {
     var dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
@@ -2858,6 +2889,21 @@ function step() {
   G.jerica.rotation.y = p.heading;
   poseAvatar(G.pivots, { phase: p.walkPhase, speedNorm: speedNorm, airborne: !p.grounded, sprint: sprint, t: t, crouch: crouching || sliding });
 
+  /* V30 viewport sync: fullscreen/orientation/visualViewport changes
+     do not always fire window resize before first frames; a stale
+     aspect stretched the model vertically in portrait. Reconcile
+     renderer + camera with the stage size every frame (cheap). */
+  (function () {
+    var stg = el('stage'); if (!stg) return;
+    var w = stg.clientWidth || window.innerWidth, h = stg.clientHeight || window.innerHeight;
+    if (w > 0 && h > 0 && Math.abs(G.camera.aspect - w / h) > 0.01) {
+      G.camera.aspect = w / h;
+      G.camera.fov = responsiveFov(G.camera.aspect);
+      G.camera.userData.baseFov = G.camera.fov;
+      G.camera.updateProjectionMatrix();
+      G.renderer.setSize(w, h);
+    }
+  })();
   /* camera: orbit behind Jerica, raycast-clamped out of buildings
      (JC-P4-03: computeCameraPosition — clamped desired distance,
      re-clamped lerp, validated last-good; see its comment). */
@@ -2871,6 +2917,7 @@ function step() {
     /* V29: portrait pullback — at dist 4.2 on a tall phone Jerica filled
        the frame height and her head sat under the top HUD/GFX pill. */
     dist: G.cam.dist * (G.camera.aspect < 0.8 ? 1.45 : (G.camera.aspect < 1 ? 1.2 : 1)),
+    colliders: G.colliders,
     current: { x: G.camera.position.x, y: G.camera.position.y, z: G.camera.position.z },
     lastGood: G._lastGoodCam || null, dt: dt,
     raycast: function (origin, dir, far) {
