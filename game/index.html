@@ -10,7 +10,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/assets/jerica/site.css">
 <!-- ?v=3 cache-bust (JC-P4-02 Job 1a): Shop / Dress Up / Phone dialog styles moved here from JS-injected <style> blocks (the live CSP style-src 'self' refused them, so the dialogs were invisible). -->
-<link rel="stylesheet" href="/game/game.css?v=32">
+<link rel="stylesheet" href="/game/game.css?v=33">
 <!-- JC-P3-02: no inline import map — the site CSP (script-src 'self',
      no 'unsafe-inline') blocks it, so the game imports three by absolute
      path '/lib/three.module.min.js' like game-opener.js and opener.js. -->
@@ -26,7 +26,7 @@
 <main id="main">
 <!-- ============ start screen: the PLAY entry ============ -->
 <section class="hero" id="start">
-<p class="eyebrow">Play · District 1 · First playable slice · <strong>BUILD V32</strong></p>
+<p class="eyebrow">Play · District 1 · First playable slice · <strong>BUILD V33</strong></p>
 <h1>Play the City</h1>
 <p>Walk <strong>Diamond Downtown</strong> as Jerica. Explore the plaza, the streets and the skyline — and find the <strong>Crystal Café</strong>, plus her own <strong>Apartment</strong> you can walk inside and decorate.</p>
 <div class="btn-row">
@@ -57,7 +57,7 @@
       <div class="hud hud--tl">
         <div id="objective" class="objective">⭐ Find the Crystal Café</div>
         <div id="where" class="where">Diamond Downtown</div>
-        <div id="buildTag" class="where">BUILD V32</div>
+        <div id="buildTag" class="where">BUILD V33</div>
       </div>
       <div class="hud hud--tr">
         <button id="helpBtn" class="hbtn" type="button">Help</button>
@@ -73,13 +73,14 @@
     <section id="helpPanel" class="panel" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
       <div class="panel__box">
         <h2 id="helpTitle">How to play</h2>
-        <p><strong>BUILD V32</strong></p>
+        <p><strong>BUILD V33</strong></p>
         <p><strong>Goal:</strong> find the Crystal Café — the pink building with the glowing sign, south-east of the plaza. Walk through its doorway to go inside.</p>
         <h3>Keyboard + mouse</h3>
         <p><kbd>WASD</kbd> move · <kbd>Mouse</kbd> look — click the scene once to capture the mouse, then just move the mouse to look (dragging without clicking first does nothing; press <kbd>Esc</kbd> to release the mouse) · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint, or double-tap <kbd>W</kbd> and hold · <kbd>Ctrl</kbd>/<kbd>C</kbd> crouch (hold) — tap it mid-sprint for a CoD slide · Xbox pad: <kbd>LT</kbd> aim · <kbd>RT</kbd> fire · <kbd>A</kbd> jump · <kbd>B</kbd> crouch/slide · <kbd>L3</kbd> sprint · <kbd>RB</kbd> swap weapon · <kbd>X</kbd> interact · <kbd>Tab</kbd> open your phone (map, items, shop, dress up, settings, music) · <kbd>F</kbd> shoot a blue web — hit something high to swing · <kbd>E</kbd> talk to DAD when he visits · <kbd>U</kbd> show / hide the HUD (100% hidden — clean view — is in Phone → Settings; in clean view, U, a quick triple-tap on touch, or <kbd>Esc</kbd> brings the HUD back) · <kbd>Esc</kbd> this panel</p>
         <h3>Touch</h3>
         <p>Floating left stick to move (push far to sprint) · drag open screen to look · buttons stay tiny along the bottom in portrait and move to the corners in landscape · <kbd>JUMP</kbd> jump · <kbd>RUN</kbd> sprint · the eye button (top right of the screen) hides the HUD — tap it again to bring it back · 📱 opens your phone · 🕸 shoots a web · tap <kbd>FIRE</kbd> to shoot a paintball · ⚙ Options → Settings cycles Auto / Touch / Gamepad / Keyboard controls and adjusts look sensitivity, button size and button see-through.</p>
         <h3>New in this version</h3>
+        <p>🎨 <strong>Graphics wave!</strong> Six quality presets in Phone → Settings (Low, Medium, High, Ultra, Cinematic, Auto — Auto picks for your device) · richer streets, grass, glass, brick and shopfronts · golden-hour sunsets that warm the whole city · sparkling light dancing on the plaza fountain · polished glassy HUD.</p>
         <p>✨ <strong>Perfection wave!</strong> ♿ New Accessibility settings in Phone → Settings: Reduce motion, mission marker shapes (every mission type has its own shape — ◆ collect, ■ deliver, ▲ escort, ★ timed, ◎ go-to — not just a colour) and Big HUD text · clearer mission rewards (coins earned + your balance + progress) · neighbours stretch, check phones, wave and pause at corners, and follow the time of day · sun &amp; moon in the sky and fireflies at the plaza after dark · smoother performance.</p>
         <p>🌈 <strong>Upgrade wave!</strong> Five new missions (Luna's kites, Benny's book, Coco's starfish, Milo's parade, Tara's treat trail) · 18 new neighbours with routines — joggers, shoppers, beachcombers and picnickers wave hello · 🤸 sprint + jump to VAULT benches · 🧗 hold <kbd>E</kbd> at a green ivy wall to climb · 🏊 paddle in the beach shallows · knock crates, cones and beach balls around · cars bounce on real suspension · gradient sky, drifting clouds, birds, and gentle nature sounds (mutable in Phone → Settings).</p>
         <p>📖 <strong>Story campaign!</strong> &ldquo;The Night the Lights Went Out&rdquo; — Baron von Bubbles is stealing the city&rsquo;s sparkle crystals! Talk to <strong>Pippa</strong> to start the 8-mission story with voiced cutscenes (tap / <kbd>E</kbd> to advance, SKIP button to skip), a Jeep chase, a troll&rsquo;s secret, and a bubble-barrier finale at Jerica Tower. Finish it and the night skyline stays lit forever — replay any scene at the 🎬 sign by the tower steps · ⭐ <strong>Missions!</strong> Talk to Pippa, Grumble, Chunk, Bibi and Zip (press <kbd>E</kbd> nearby) — run errands, collect lost stars, deliver bubble tea, escort Bibi and beat Zip&rsquo;s timed tour for coins · 🚙 <strong>The Turbo Jeep</strong> is parked by the tower: <kbd>E</kbd> to hop in, <kbd>W</kbd>/<kbd>S</kbd> drive, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Shift</kbd> = TURBO, <kbd>R</kbd> starts the plaza checkpoint race at the start ring · 💎 <strong>35 crystal shards</strong> hide around the city — find them all for a bonus · 🎡 <strong>Dreamland</strong> (west): ride past the ferris wheel + carousel, play Balloon Pop in the Arcade, and help Fifi find her balloons · 🌈 <strong>Rainbow Estates</strong> (north): stroll Rainbow Row, visit Nova in her house and deliver her cupcakes · 🛹 <strong>Skateboard</strong>: <kbd>B</kbd> or the 🛹 button — roll faster, jump to ollie · ⛲ <strong>Tower Light-Up:</strong> triple-tap at the plaza fountain (or press <kbd>E</kbd> there) and see who rolls in… · 🏢 <strong>Jerica Tower is enterable!</strong> Walk in the south door and ride the elevator to the observation deck · 👥 <strong>Play with a friend!</strong> Tap the 👥 button to host or join a 2-player game with a friend code — no chat, no strangers.</p>
@@ -109,6 +110,6 @@
 </nav></div></footer>
 <script src="/assets/jerica/site.js" defer></script>
 <!-- ?v=10 cache-bust (JC-BUILD T5): Districts 4–5 playable. -->
-<script type="module" src="/game/game-page.js?v=32"></script>
+<script type="module" src="/game/game-page.js?v=33"></script>
 </body>
 </html>

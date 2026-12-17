@@ -83,8 +83,8 @@ import * as ShopMod from '/game/shop.js?v=17'; /* JC-P4-02: dialog styles moved 
 import * as CustomizeMod from '/game/customize.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as DadMod from '/game/dad.js?v=18'; /* JC-P4-01 drag-gate + JC-P4-02 timer/countdown/FIRE button; JC-OVERHAUL T3 weapons hook in fire() + T4 health segment (?v=5) */
 import * as WeaponsMod from '/game/weapons.js?v=31'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
-import * as GraphicsMod from '/game/graphics.js?v=19';
-import * as PhoneMod from '/game/phone.js?v=32'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
+import * as GraphicsMod from '/game/graphics.js?v=33' /* V33 graphics wave: presets Low..Auto, detail textures, golden hour, caustics */;
+import * as PhoneMod from '/game/phone.js?v=33'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
 import * as ControlsMod from '/game/controls.js?v=26'; /* JC-OVERHAUL T1 (re-integrated): touch-controls polish + settings (ctx.controls) */
 import * as AbilitiesMod from '/game/abilities.js?v=17'; /* JC-OVERHAUL T2 (re-integrated): CoD abilities math (crouch/slide) */
 import * as StreetMod from '/game/street-combat.js?v=25'; /* Xbox controls: street movement + unarmed combat (input-layer.js spec); ?v=20 context-ownership guard */

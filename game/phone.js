@@ -819,7 +819,7 @@ function renderCustomizeTab() {
 
 function renderSettingsTab() {
   _content.appendChild(h3('⚙️ Settings'));
-  _content.appendChild(note('BUILD V32')); /* V32: testers verify build in Options */
+  _content.appendChild(note('BUILD V33')); /* V32: testers verify build in Options */
   /* Sync local mirrors from live state so reopening the phone never
      shows a stale quality / SFX choice (JC-BUILD T1 audit). */
   try { if (_ctx && typeof _ctx.getQuality === 'function') _quality = _ctx.getQuality(); } catch (e) { /* keep last */ }
@@ -831,7 +831,7 @@ function renderSettingsTab() {
   qRow.appendChild(qLabel);
   _content.appendChild(qRow);
   var hasQuality = _ctx && typeof _ctx.setQuality === 'function';
-  ['low', 'medium', 'high'].forEach(function (level) {
+  ['low', 'medium', 'high', 'ultra', 'cinematic', 'auto'].forEach(function (level) {
     var b = bigBtn((level === _quality ? '● ' : '○ ') + level[0].toUpperCase() + level.slice(1), '', function () {
       _quality = level;
       if (hasQuality) {

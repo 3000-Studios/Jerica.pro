@@ -34,8 +34,59 @@
  * every document/window access guarded. `node --check` must pass.
  */
 
-var QUALITY_LEVELS = ['high', 'medium', 'low'];
-var QUALITY_LABEL = { high: 'High', medium: 'Med', low: 'Low' };
+/* V33 graphics wave (God-Tier §02): six presets. 'auto' resolves to a
+   concrete tier from hardware hints (detectAutoQuality) and can step
+   down adaptively; the selected preset is what persists in
+   save.graphics.quality (additive — old high/medium/low saves valid). */
+export var QUALITY_LEVELS = ['low', 'medium', 'high', 'ultra', 'cinematic', 'auto'];
+var QUALITY_LABEL = { low: 'Low', medium: 'Med', high: 'High', ultra: 'Ultra', cinematic: 'Cine', auto: 'Auto' };
+export var QUALITY_PRESETS = {
+  low:       { pixelCap: 1.0,  shadowMap: 0,    env: 'none',  anisotropy: 1,  detail: false, caustics: false, golden: 0.35 },
+  medium:    { pixelCap: 1.25, shadowMap: 1024, env: 'tower', anisotropy: 4,  detail: true,  caustics: true,  golden: 0.6 },
+  high:      { pixelCap: 1.5,  shadowMap: 1536, env: 'all',   anisotropy: 8,  detail: true,  caustics: true,  golden: 0.85 },
+  ultra:     { pixelCap: 1.75, shadowMap: 2048, env: 'all',   anisotropy: 16, detail: true,  caustics: true,  golden: 1.0 },
+  cinematic: { pixelCap: 2.0,  shadowMap: 2048, env: 'all',   anisotropy: 16, detail: true,  caustics: true,  golden: 1.15 }
+};
+export function normalizeQuality(level) {
+  if (typeof level !== 'string') return null;
+  var l = level.trim().toLowerCase();
+  if (l === 'med') l = 'medium';
+  if (l === 'cine') l = 'cinematic';
+  return QUALITY_LEVELS.indexOf(l) >= 0 ? l : null;
+}
+/* Pure hardware heuristic for Auto. env: {cores, memoryGB, mobile, dpr}.
+   Conservative: phones land medium, strong desktops ultra; cinematic
+   is a deliberate choice, never auto-selected. */
+export function detectAutoQuality(env) {
+  var e = env || {};
+  var cores = typeof e.cores === 'number' ? e.cores : 4;
+  var mem = typeof e.memoryGB === 'number' ? e.memoryGB : 4;
+  var score = 0;
+  if (cores >= 8) score += 2; else if (cores >= 6) score += 1; else if (cores <= 2) score -= 2;
+  if (mem >= 8) score += 2; else if (mem >= 4) score += 1; else if (mem <= 2) score -= 2;
+  if (e.mobile) score -= 2;
+  if (typeof e.dpr === 'number' && e.dpr >= 3) score -= 1;
+  if (score >= 3) return 'ultra';
+  if (score >= 2) return 'high';
+  if (score >= -1) return 'medium';
+  return 'low';
+}
+function browserAutoEnv() {
+  var nav = (typeof navigator !== 'undefined') ? navigator : {};
+  var ua = nav.userAgent || '';
+  return {
+    cores: nav.hardwareConcurrency, memoryGB: nav.deviceMemory,
+    mobile: /Android|iPhone|iPad|Mobile/i.test(ua) ||
+      (typeof window !== 'undefined' && window.matchMedia &&
+       window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 820),
+    dpr: (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+  };
+}
+export function presetFor(level, env) {
+  var q = normalizeQuality(level) || 'medium';
+  var eff = q === 'auto' ? detectAutoQuality(env || browserAutoEnv()) : q;
+  return { selected: q, effective: eff, preset: QUALITY_PRESETS[eff] };
+}
 
 /* Shadow camera fitted to the playable area (WORLD half 100). Bounds
    were computed from the real district in light space (sun at
@@ -50,9 +101,9 @@ var QUALITY_LABEL = { high: 'High', medium: 'Med', low: 'Low' };
 var SHADOW = {
   left: -60, right: 60, top: 60, bottom: -60, near: 5, far: 320,
   bias: -0.0004, normalBias: 0.05,
-  mapSize: { high: 1536, medium: 1024, low: 1024 }
+  mapSize: { cinematic: 2048, ultra: 2048, high: 1536, medium: 1024, low: 1024 }
 };
-var PIXEL_CAP = { high: 1.5, medium: 1.25, low: 1.25 };
+var PIXEL_CAP = { cinematic: 2.0, ultra: 1.75, high: 1.5, medium: 1.25, low: 1.0 };
 
 /* Rain puddles: flat discs on open ground, clear of every building
    footprint, the cafe, and the street centre lines. No colliders. */
@@ -66,7 +117,9 @@ var PUDDLE_SPOTS = [
 
 var state = {
   ctx: null, THREE: null, G: null, save: null,
-  sun: null, envTex: null, quality: 'medium', rain: false,
+  sun: null, envTex: null, quality: 'medium', effective: 'medium', rain: false,
+  detailTex: null, detailDone: null, detailMats: [], caustics: [], causticTex: null,
+  goldenEl: null, elapsed: 0,
   reflective: [],           /* {mat, kind, intensity, orig:{...}} */
   puddles: null, puddleMats: [],
   processed: null,          /* WeakSet of meshes already flag-swept */
@@ -80,10 +133,10 @@ function warn(msg) {
   try { if (typeof console !== 'undefined' && console.warn) console.warn('[graphics] ' + msg); } catch (e) { /* ignore */ }
 }
 
-function clampQuality(level) {
-  if (typeof level !== 'string') return null;
-  var l = level.toLowerCase();
-  return QUALITY_LEVELS.indexOf(l) >= 0 ? l : null;
+function clampQuality(level) { return normalizeQuality(level); }
+function effectiveQuality() {
+  state.effective = presetFor(state.quality).effective;
+  return state.effective;
 }
 
 /* ------------------------------------------------------------------ */
@@ -91,7 +144,7 @@ function clampQuality(level) {
 /* ------------------------------------------------------------------ */
 export function init(ctx) {
   var api = {
-    setQuality: setQuality, getQuality: getQuality,
+    setQuality: setQuality, getQuality: getQuality, getEffectiveQuality: function () { return state.effective; },
     setRain: setRain, getRain: getRain,
     setDayCycle: setDayCycle, getDayCycle: getDayCycle, getDayTime: getDayTime,
     refreshShadows: refreshShadows, getAudit: getAudit
@@ -133,7 +186,10 @@ export function init(ctx) {
     tagReflective(state.G.scene);
     buildPuddles();
     buildHud();
+    buildGoldenOverlay();
     applyQuality(state.quality, false);
+    applyDetailTextures(state.G.scene);
+    sweepCaustics(state.G.scene);
     if (typeof ctx.registerUpdate === 'function') {
       try { ctx.registerUpdate(update); } catch (e) { warn('registerUpdate failed: ' + (e && e.message)); }
     }
@@ -181,15 +237,23 @@ export function update(dt, t) {
         if (state.frameCount >= 120) {
           var avgMs = (state.frameAcc / state.frameCount) * 1000;
           state.frameAcc = 0; state.frameCount = 0;
-          if (avgMs > 24) {
-            var cap = state.pixelCap != null ? state.pixelCap : (PIXEL_CAP[state.quality] || 1.25);
+          if (avgMs > 24 && state.quality === 'auto' && state.effective !== 'low') {
+            var order = ['low', 'medium', 'high', 'ultra'];
+            state.effective = order[Math.max(0, order.indexOf(state.effective) - 1)];
+            state.pixelCap = null; state.shadowStep = 0;
+            if (state.save && state.save.graphics) state.save.graphics.autoTier = state.effective;
+            if (state.ctx && typeof state.ctx.persist === 'function') state.ctx.persist();
+            applyQuality(state.quality, false);
+            warn('adaptive auto: avg frame ' + avgMs.toFixed(1) + 'ms, tier -> ' + state.effective);
+          } else if (avgMs > 24) {
+            var cap = state.pixelCap != null ? state.pixelCap : (PIXEL_CAP[state.effective] || 1.25);
             if (cap > 1.0) {
               state.pixelCap = Math.max(1.0, cap - 0.25);
               if (state.save && state.save.graphics) state.save.graphics.pixelCap = state.pixelCap;
               if (state.ctx && typeof state.ctx.persist === 'function') state.ctx.persist();
               applyQuality(state.quality, false);
               warn('adaptive: avg frame ' + avgMs.toFixed(1) + 'ms, pixel cap -> ' + state.pixelCap);
-            } else if (state.shadowStep < 1 && state.sun && state.quality !== 'low') {
+            } else if (state.shadowStep < 1 && state.sun && state.effective !== 'low') {
               state.shadowStep = 1;
               if (state.sun.shadow.map) { try { state.sun.shadow.map.dispose(); } catch (e) { /* ignore */ } state.sun.shadow.map = null; }
               state.sun.shadow.mapSize.set(512, 512);
@@ -199,10 +263,14 @@ export function update(dt, t) {
         }
       }
     } catch (e) { /* adaptive must never break the frame */ }
+    state.elapsed += (typeof dt === 'number' ? dt : 0);
+    animateCaustics();
     state.sweepTimer += (typeof dt === 'number' ? dt : 0);
     if (state.sweepTimer >= 2) {
       state.sweepTimer = 0;
       applyShadowFlags(state.G.scene);
+      applyDetailTextures(state.G.scene);
+      sweepCaustics(state.G.scene);
     }
   } catch (e) { /* never break the frame loop */ }
 }
@@ -220,14 +288,21 @@ export function update(dt, t) {
 var DAY_LENGTH = 600; /* seconds per full cycle */
 var DAY_KEYS = [
   { t: 0.00, fog: 0x2a2340, sun: 0x8fa8ff, sunI: 0.55, hemiI: 0.35, exp: 0.92 },
-  { t: 0.25, fog: 0xffb3d9, sun: 0xffd9a0, sunI: 1.6, hemiI: 0.75, exp: 1.0 },
+  { t: 0.25, fog: 0xffc49e, sun: 0xffb36b, sunI: 1.75, hemiI: 0.72, exp: 1.04 },
   { t: 0.42, fog: 0xe8a0c8, sun: 0xfff0d8, sunI: 2.2, hemiI: 0.9, exp: 1.05 },
   { t: 0.62, fog: 0xe8a0c8, sun: 0xfff0d8, sunI: 2.2, hemiI: 0.9, exp: 1.05 },
-  { t: 0.78, fog: 0xff9e7a, sun: 0xffb37a, sunI: 1.5, hemiI: 0.7, exp: 1.0 },
+  { t: 0.78, fog: 0xffa06e, sun: 0xff9a5c, sunI: 1.7, hemiI: 0.68, exp: 1.04 },
   { t: 0.92, fog: 0x35305e, sun: 0x9fb4ff, sunI: 0.6, hemiI: 0.38, exp: 0.93 },
   { t: 1.00, fog: 0x2a2340, sun: 0x8fa8ff, sunI: 0.55, hemiI: 0.35, exp: 0.92 }
 ];
 function lerpN(a, b, f) { return a + (b - a) * f; }
+/* Golden hour: triangular peaks at sunrise (t .25) and sunset (.78),
+   zero at midday/night. Pure + unit-tested. */
+export function goldenHourFactor(t) {
+  var x = ((typeof t === 'number' ? t : 0) % 1 + 1) % 1;
+  function peak(c) { var d = Math.abs(x - c); d = Math.min(d, 1 - d); return Math.max(0, 1 - d / 0.09); }
+  return Math.max(peak(0.25), peak(0.78));
+}
 function lerpColor(a, b, f) {
   var ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
   var br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
@@ -243,7 +318,7 @@ export function dayCycleState(t) {
   var f = b.t > a.t ? (x - a.t) / (b.t - a.t) : 0;
   var ang = x * Math.PI * 2 - Math.PI / 2; /* sun path: rises, peaks midday */
   return {
-    t: x, sunAngle: ang,
+    t: x, sunAngle: ang, golden: goldenHourFactor(x),
     sunX: Math.cos(ang) * 80, sunY: Math.max(14, Math.sin(ang) * 95), sunZ: 30 + Math.sin(ang * 0.5) * 18,
     fog: lerpColor(a.fog, b.fog, f), sunColor: lerpColor(a.sun, b.sun, f),
     sunI: lerpN(a.sunI, b.sunI, f), hemiI: lerpN(a.hemiI, b.hemiI, f), exp: lerpN(a.exp, b.exp, f)
@@ -278,6 +353,7 @@ function advanceDayCycle(dt) {
     if (state.day.hemi) state.day.hemi.intensity = d.hemiI;
     if (state.G.scene.fog && typeof state.G.scene.fog.color.setHex === 'function') state.G.scene.fog.color.setHex(d.fog);
     if (state.G.renderer) state.G.renderer.toneMappingExposure = d.exp;
+    updateGoldenOverlay(d.golden);
     state.day.persistTimer += dt;
     if (state.day.persistTimer >= 30) {
       state.day.persistTimer = 0;
@@ -292,8 +368,8 @@ function advanceDayCycle(dt) {
 /* ------------------------------------------------------------------ */
 export function setQuality(level) {
   var q = clampQuality(level);
-  if (!q) { warn('setQuality: unknown level "' + level + '" (want High/Medium/Low)'); return false; }
-  state.quality = q;
+  if (!q) { warn('setQuality: unknown level "' + level + '" (want Low/Medium/High/Ultra/Cinematic/Auto)'); return false; }
+  state.quality = q; state.pixelCap = null; state.shadowStep = 0;
   try {
     if (state.save) {
       if (!state.save.graphics || typeof state.save.graphics !== 'object') state.save.graphics = {};
@@ -305,7 +381,12 @@ export function setQuality(level) {
   refreshHud();
   try {
     if (state.ctx && typeof state.ctx.toast === 'function') {
-      state.ctx.toast('Graphics: ' + QUALITY_LABEL[q] + (q === 'low' ? ' — shadows & reflections off' : q === 'medium' ? ' — 1024 shadows, tower glass' : ' — 2048 shadows, all reflections'));
+      state.ctx.toast('Graphics: ' + QUALITY_LABEL[q] +
+        (q === 'auto' ? ' (' + QUALITY_LABEL[state.effective] + ' for this device)' :
+         q === 'low' ? ' — shadows & reflections off' :
+         q === 'medium' ? ' — 1024 shadows, tower glass' :
+         q === 'high' ? ' — 1536 shadows, all reflections' :
+         q === 'ultra' ? ' — 2048 shadows, max detail' : ' — golden-hour cinema grade'));
     }
   } catch (e) { /* ignore */ }
   return true;
@@ -385,6 +466,17 @@ function applyQuality(level, announce) {
   if (!G || !G.renderer) return;
   try {
     var renderer = G.renderer, sun = state.sun;
+    var resolved = presetFor(level);
+    /* Auto tier may have been stepped down adaptively this session. */
+    if (resolved.selected === 'auto' && state.save && state.save.graphics &&
+        QUALITY_PRESETS[state.save.graphics.autoTier] && state.effective &&
+        ['low', 'medium', 'high', 'ultra'].indexOf(state.effective) <
+        ['low', 'medium', 'high', 'ultra'].indexOf(resolved.effective)) {
+      resolved.effective = state.effective;
+      resolved.preset = QUALITY_PRESETS[resolved.effective];
+    }
+    state.effective = resolved.effective;
+    level = resolved.effective;
     var shadowsOn = level !== 'low';
     /* perf wave: pixel-ratio cap by quality, adaptive cap wins if lower. */
     try {
@@ -392,7 +484,7 @@ function applyQuality(level, announce) {
           typeof state.save.graphics.pixelCap === 'number') {
         state.pixelCap = state.save.graphics.pixelCap;
       }
-      var cap = PIXEL_CAP[level] || 1.25;
+      var cap = resolved.preset.pixelCap;
       if (state.pixelCap != null) cap = Math.min(cap, state.pixelCap);
       var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       renderer.setPixelRatio(Math.min(dpr, cap));
@@ -420,6 +512,9 @@ function applyQuality(level, announce) {
     }
     applyEnv(level);
     applyPuddles();
+    applyDetailTextures(G.scene);
+    sweepCaustics(G.scene);
+    updateGoldenOverlay(goldenHourFactor(state.day.t));
   } catch (e) { warn('applyQuality failed: ' + (e && e.message)); }
 }
 
@@ -640,7 +735,7 @@ function applyEnv(level) {
   var env = state.envTex;
   state.reflective.forEach(function (r) {
     try {
-      var on = !!env && (level === 'high' || (level === 'medium' && r.kind === 'tower'));
+      var on = !!env && (level === 'high' || level === 'ultra' || level === 'cinematic' || (level === 'medium' && r.kind === 'tower'));
       var changed = false;
       if (on) {
         if (r.mat.envMap !== env) { r.mat.envMap = env; changed = true; }
@@ -700,7 +795,7 @@ function applyPuddles() {
     var show = state.rain;
     state.puddles.visible = show;
     if (!show) return;
-    var high = state.quality === 'high';
+    var high = ['high', 'ultra', 'cinematic'].indexOf(state.effective) >= 0;
     state.puddleMats.forEach(function (m) {
       if (high && state.envTex) {
         if (m.envMap !== state.envTex) { m.envMap = state.envTex; m.needsUpdate = true; }
@@ -719,6 +814,259 @@ function applyPuddles() {
   } catch (e) { /* ignore */ }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* V33: procedural detail textures (asphalt/grass/glass/brick/        */
+/* storefront) — seeded canvas painters, applied as bump detail over   */
+/* the existing colour maps so no draw calls are added. CSP self-only: */
+/* everything is generated in-page, nothing is fetched.                */
+/* ------------------------------------------------------------------ */
+export var DETAIL_KINDS = ['asphalt', 'grass', 'glass', 'brick', 'storefront'];
+function detailRng(seed) {
+  var a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/* Paint one 256px detail tile. Only fillRect/fillStyle so headless
+   canvas stubs (and tests) can record it. Greyscale = bump height. */
+export function paintDetailTexture(g, kind, size) {
+  var S = size || 256, rng = detailRng(kind.length * 977 + 41), i, x, y;
+  g.fillStyle = '#808080'; g.fillRect(0, 0, S, S);
+  if (kind === 'asphalt') {
+    for (i = 0; i < 2600; i++) {
+      g.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.20)' : 'rgba(0,0,0,0.28)';
+      g.fillRect(rng() * S, rng() * S, 2, 2);
+    }
+    for (i = 0; i < 10; i++) { /* cracks */
+      x = rng() * S; y = rng() * S;
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      g.fillRect(x, y, 16 + rng() * 28, 2); g.fillRect(x + 8, y + 2, 2, 12 + rng() * 18);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(S * 0.2, 0, S * 0.17, S); g.fillRect(S * 0.63, 0, S * 0.17, S);
+  } else if (kind === 'grass') {
+    for (i = 0; i < 3200; i++) { /* blades */
+      g.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.22)';
+      g.fillRect(rng() * S, rng() * S, 2, 4 + rng() * 5);
+    }
+    for (i = 0; i < 24; i++) { g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(rng() * S, rng() * S, 3, 3); }
+  } else if (kind === 'glass') {
+    for (i = 0; i < 26; i++) { /* diagonal sky streaks */
+      g.fillStyle = 'rgba(255,255,255,' + (0.10 + rng() * 0.22).toFixed(2) + ')';
+      x = rng() * S; g.fillRect(x, 0, 3 + rng() * 7, S);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.65)';
+    for (i = 0; i <= 4; i++) { g.fillRect(i * S / 4 - 2, 0, 4, S); g.fillRect(0, i * S / 4 - 2, S, 4); }
+  } else if (kind === 'brick') {
+    var row, col, bh = S / 16, bw = S / 8;
+    for (row = 0; row < 16; row++) {
+      for (col = -1; col < 9; col++) {
+        x = col * bw + (row % 2 ? bw / 2 : 0); y = row * bh;
+        var v = 96 + Math.floor(rng() * 64);
+        g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+        g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+        g.fillStyle = 'rgba(255,255,255,0.20)'; g.fillRect(x + 1, y + 1, bw - 2, 2);
+      }
+    }
+  } else { /* storefront: awning stripes over framed windows */
+    for (i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? '#a8a8a8' : '#686868';
+      g.fillRect(i * S / 8, 0, S / 8, S * 0.22);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, S * 0.22, S, 5);
+    for (i = 0; i < 3; i++) {
+      x = S * 0.06 + i * S * 0.32;
+      g.fillStyle = '#b8b8b8'; g.fillRect(x, S * 0.32, S * 0.26, S * 0.56);
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(x + 4, S * 0.32 + 4, S * 0.10, S * 0.56 - 8);
+      g.fillStyle = 'rgba(0,0,0,0.65)';
+      g.fillRect(x, S * 0.32, S * 0.26, 4); g.fillRect(x, S * 0.88 - 4, S * 0.26, 4);
+      g.fillRect(x + S * 0.13 - 2, S * 0.32, 4, S * 0.56);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, S * 0.92, S, S * 0.08);
+    for (i = 0; i < 3; i++) { /* interior shelves behind the glass */
+      x = S * 0.06 + i * S * 0.32;
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.fillRect(x + 6, S * 0.52, S * 0.26 - 12, 4);
+      g.fillRect(x + 6, S * 0.70, S * 0.26 - 12, 4);
+      for (var j = 0; j < 4; j++) {
+        g.fillStyle = 'rgba(255,255,255,0.4)';
+        g.fillRect(x + 10 + j * S * 0.055, S * 0.52 - 12, 8, 12);
+        g.fillRect(x + 10 + j * S * 0.055, S * 0.70 - 12, 8, 12);
+      }
+    }
+    for (i = 0; i < 16; i++) { /* string-light bulbs under the awning */
+      g.fillStyle = 'rgba(255,255,255,0.75)';
+      g.fillRect(S * 0.03 + i * S * 0.06, S * 0.25 + (i % 2) * 5, 4, 4);
+    }
+  }
+  return kind;
+}
+function makeDetailTextures() {
+  if (state.detailTex) return state.detailTex;
+  if (typeof document === 'undefined' || !state.THREE) return null;
+  var out = {};
+  try {
+    DETAIL_KINDS.forEach(function (kind) {
+      var c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      var g = c.getContext('2d'); if (!g) return;
+      paintDetailTexture(g, kind, 256);
+      var tex = new state.THREE.CanvasTexture(c);
+      tex.wrapS = state.THREE.RepeatWrapping; tex.wrapT = state.THREE.RepeatWrapping;
+      var rep = kind === 'grass' ? 48 : kind === 'asphalt' ? 28 : kind === 'storefront' ? 1 : 6;
+      tex.repeat.set(rep, rep);
+      out[kind] = tex;
+    });
+  } catch (e) { warn('detail textures failed: ' + (e && e.message)); return null; }
+  state.detailTex = out;
+  return out;
+}
+/* Which detail kind a mesh gets (pure-ish; exported for tests). */
+export function detailKindFor(name, geoType, w, h, hex) {
+  var n = name || '';
+  if (n.indexOf('storefront-') === 0) return 'storefront';
+  if (n.indexOf('building-') === 0) {
+    if (/boutique|bakery|studio/.test(n)) return 'brick';
+    if (/tower|diamond|crystal/.test(n)) return 'glass';
+    return 'storefront';
+  }
+  if (hex === 0xaee2ff || hex === 0x2a2a38) return 'glass';
+  if (geoType === 'PlaneGeometry' && w >= 400) return 'grass';
+  if (geoType === 'PlaneGeometry' && w >= 90 && w <= 110 && h >= 90) return 'brick'; /* plaza pavers */
+  if (geoType === 'PlaneGeometry' && (w === 12 || h === 12) && Math.max(w, h) >= 200) return 'asphalt';
+  if (geoType === 'PlaneGeometry' && (w === 16 || h === 16) && Math.max(w, h) >= 200) return 'brick'; /* sidewalk */
+  return null;
+}
+function applyDetailTextures(scene) {
+  if (!scene || typeof scene.traverse !== 'function') return;
+  var preset = QUALITY_PRESETS[state.effective] || QUALITY_PRESETS.medium;
+  try {
+    if (!preset.detail) { /* Low: strip detail we added, keep originals */
+      state.detailMats.forEach(function (r) {
+        if (r.mat.bumpMap === r.tex) { r.mat.bumpMap = r.orig; r.mat.needsUpdate = true; }
+      });
+      state.detailMats = [];
+      if (state.detailDone) state.detailDone = (typeof WeakSet !== 'undefined') ? new WeakSet() : null;
+      return;
+    }
+    var texs = makeDetailTextures();
+    if (!texs) return;
+    if (!state.detailDone) state.detailDone = (typeof WeakSet !== 'undefined') ? new WeakSet() : null;
+    var maxAniso = 1;
+    try {
+      var caps = state.G && state.G.renderer && state.G.renderer.capabilities;
+      if (caps && caps.getMaxAnisotropy) maxAniso = caps.getMaxAnisotropy();
+    } catch (e) { /* ignore */ }
+    var aniso = Math.min(preset.anisotropy, maxAniso || preset.anisotropy);
+    DETAIL_KINDS.forEach(function (k) { if (texs[k]) texs[k].anisotropy = aniso; });
+    scene.traverse(function (o) {
+      if (!o || !o.isMesh || !o.material) return;
+      if (state.detailDone) { if (state.detailDone.has(o)) return; state.detailDone.add(o); }
+      try {
+        var prm = (o.geometry && o.geometry.parameters) || {};
+        var mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach(function (m) {
+          if (!m || !m.isMeshStandardMaterial) return;
+          var hex = (m.color && typeof m.color.getHex === 'function') ? m.color.getHex() : 0;
+          var kind = detailKindFor(o.name, o.geometry && o.geometry.type, prm.width, prm.height, hex);
+          if (!kind || !texs[kind] || m.bumpMap === texs[kind]) return;
+          if (m.bumpMap) return; /* never stomp an author's bump map */
+          state.detailMats.push({ mat: m, tex: texs[kind], orig: null });
+          m.bumpMap = texs[kind];
+          m.bumpScale = kind === 'glass' ? 0.6 : kind === 'grass' ? 1.4 : 1.0;
+          if (m.map) m.map.anisotropy = aniso;
+          m.needsUpdate = true;
+        });
+      } catch (e) { /* one mesh must not stop the sweep */ }
+    });
+  } catch (e) { warn('detail sweep failed: ' + (e && e.message)); }
+}
+
+/* ------------------------------------------------------------------ */
+/* V33: golden-hour overlay (warm grade + vignette, CSS in game.css)   */
+/* ------------------------------------------------------------------ */
+function buildGoldenOverlay() {
+  if (typeof document === 'undefined' || state.goldenEl) return;
+  try {
+    var app = document.getElementById('app');
+    if (!app) return;
+    var el = document.createElement('div');
+    el.id = 'gfxGolden';
+    el.setAttribute('aria-hidden', 'true');
+    app.appendChild(el);
+    state.goldenEl = el;
+    updateGoldenOverlay(goldenHourFactor(state.day.t));
+  } catch (e) { warn('golden overlay failed: ' + (e && e.message)); }
+}
+function updateGoldenOverlay(golden) {
+  if (!state.goldenEl) return;
+  try {
+    var preset = QUALITY_PRESETS[state.effective] || QUALITY_PRESETS.medium;
+    var v = Math.max(0, Math.min(1, (golden || 0) * preset.golden));
+    state.goldenEl.style.opacity = (v * 0.85).toFixed(3);
+  } catch (e) { /* ignore */ }
+}
+
+/* ------------------------------------------------------------------ */
+/* V33: fountain caustics — animated light-web disc on the water.      */
+/* Found by sweep (lightup.js builds the plaza fountain after us).     */
+/* ------------------------------------------------------------------ */
+export function paintCaustics(g, size) {
+  var S = size || 256, rng = detailRng(4242), i, x, y;
+  g.fillStyle = 'rgba(0,0,0,0)'; g.fillRect(0, 0, S, S);
+  for (i = 0; i < 90; i++) {
+    x = rng() * S; y = rng() * S;
+    g.fillStyle = 'rgba(190,240,255,' + (0.25 + rng() * 0.55).toFixed(2) + ')';
+    g.fillRect(x, y, 10 + rng() * 26, 2);
+    g.fillRect(x + 4, y + 2, 2, 6 + rng() * 12);
+    g.fillRect(x + 8, y - 3, 8 + rng() * 14, 2);
+  }
+  return 'caustics';
+}
+function sweepCaustics(scene) {
+  if (!scene || typeof scene.traverse !== 'function' || typeof document === 'undefined') return;
+  var preset = QUALITY_PRESETS[state.effective] || QUALITY_PRESETS.medium;
+  try {
+    state.caustics.forEach(function (c) { c.visible = !!preset.caustics; });
+    if (!preset.caustics) return;
+    var found = null;
+    scene.traverse(function (o) { if (!found && o && o.name === 'plaza-fountain') found = o; });
+    if (!found || found.userData.gfxCaustics) return;
+    if (!state.causticTex) {
+      var c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      var g = c.getContext('2d'); if (!g) return;
+      paintCaustics(g, 256);
+      state.causticTex = new state.THREE.CanvasTexture(c);
+      state.causticTex.wrapS = state.THREE.RepeatWrapping;
+      state.causticTex.wrapT = state.THREE.RepeatWrapping;
+      state.causticTex.repeat.set(2, 2);
+    }
+    var mat = new state.THREE.MeshBasicMaterial({
+      map: state.causticTex, transparent: true, opacity: 0.55,
+      blending: state.THREE.AdditiveBlending, depthWrite: false
+    });
+    var disc = new state.THREE.Mesh(new state.THREE.CircleGeometry(1.5, 24), mat);
+    disc.name = 'gfx-fountain-caustics';
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.58; /* just above the water disc (0.52) */
+    disc.userData.gfxShadow = 'off';
+    found.add(disc);
+    found.userData.gfxCaustics = true;
+    state.caustics.push(disc);
+  } catch (e) { warn('caustics failed: ' + (e && e.message)); }
+}
+function animateCaustics() {
+  if (!state.causticTex || !state.caustics.length) return;
+  try {
+    var t = state.elapsed;
+    state.causticTex.offset.set((t * 0.03) % 1, (t * 0.021) % 1);
+    var pulse = 0.45 + 0.18 * Math.sin(t * 2.1);
+    state.caustics.forEach(function (c) { if (c.material) c.material.opacity = pulse; });
+  } catch (e) { /* ignore */ }
+}
+
 /* ------------------------------------------------------------------ */
 /* HUD quality pill (own control; the phone Settings panel uses        */
 /* ctx.setQuality for the same function)                               */
@@ -732,7 +1080,7 @@ function buildHud() {
     wrap.id = 'gfxQuality';
     wrap.setAttribute('role', 'group');
     wrap.setAttribute('aria-label', 'Graphics quality');
-    wrap.style.cssText = 'position:absolute;top:13rem;right:.75rem;z-index:30;display:flex;gap:.3rem;align-items:center;pointer-events:auto;';
+    wrap.style.cssText = 'position:absolute;top:13rem;right:.75rem;z-index:30;display:flex;gap:.25rem;align-items:center;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end;max-width:min(92vw,340px);';
     var label = document.createElement('span');
     label.textContent = 'GFX';
     label.style.cssText = 'color:#f4f8ff;font:800 .72rem system-ui,sans-serif;text-shadow:0 1px 3px #000;opacity:.85;';
@@ -743,7 +1091,9 @@ function buildHud() {
       b.className = 'hbtn';
       b.textContent = QUALITY_LABEL[level];
       b.setAttribute('aria-pressed', level === state.quality ? 'true' : 'false');
-      b.style.cssText = 'padding:.3rem .6rem;font-size:.8rem;';
+      b.style.cssText = 'padding:.3rem .45rem;font-size:.72rem;';
+      b.title = 'Graphics: ' + QUALITY_LABEL[level];
+      b.setAttribute('aria-label', 'Graphics quality ' + QUALITY_LABEL[level]);
       b.addEventListener('click', function () { setQuality(level); });
       state.hudBtns[level] = b;
       wrap.appendChild(b);
