@@ -82,14 +82,14 @@ import * as ApartmentMod from '/game/apartment.js?v=17';
 import * as ShopMod from '/game/shop.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as CustomizeMod from '/game/customize.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as DadMod from '/game/dad.js?v=18'; /* JC-P4-01 drag-gate + JC-P4-02 timer/countdown/FIRE button; JC-OVERHAUL T3 weapons hook in fire() + T4 health segment (?v=5) */
-import * as WeaponsMod from '/game/weapons.js?v=26'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
+import * as WeaponsMod from '/game/weapons.js?v=31'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
 import * as GraphicsMod from '/game/graphics.js?v=19';
 import * as PhoneMod from '/game/phone.js?v=27'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
 import * as ControlsMod from '/game/controls.js?v=26'; /* JC-OVERHAUL T1 (re-integrated): touch-controls polish + settings (ctx.controls) */
 import * as AbilitiesMod from '/game/abilities.js?v=17'; /* JC-OVERHAUL T2 (re-integrated): CoD abilities math (crouch/slide) */
 import * as StreetMod from '/game/street-combat.js?v=25'; /* Xbox controls: street movement + unarmed combat (input-layer.js spec); ?v=20 context-ownership guard */
 import * as RoomMod from '/game/room-wrestling.js?v=25'; /* Xbox controls: conference-room wrestling (Room context); ?v=23 exit-mid-carry prop set-down (wrestling test pass); ?v=21 FPS entry-pad guard */
-import * as FpsMod from '/game/fps-weapons.js?v=26'; /* Xbox controls: armed first-person + equip switching (FPS context) */
+import * as FpsMod from '/game/fps-weapons.js?v=31'; /* Xbox controls: armed first-person + equip switching (FPS context) */
 import * as WebsMod from '/game/webs.js?v=18'; /* JC-P4-02 rebase: EDIT 4 pet check + WEB button moved (?v=3: content differs from live ?v=2) */
 import * as ClimbMod from '/game/climb.js?v=17';
 import * as PuppyMod from '/game/puppy.js?v=17';
@@ -462,6 +462,35 @@ export function resolveMove(x, z, nx, nz, r, colliders) {
   px = Math.max(-WORLD.half, Math.min(WORLD.half, px));
   pz = Math.max(-WORLD.half, Math.min(WORLD.half, pz));
   return { x: px, z: pz };
+}
+
+/* V31 (landscape retest 2026-12-16): saved-spawn depenetration.
+   resolveMove only ejects on a move, so a save written inside/against
+   a facade replayed with Jerica embedded in the wall and the boot
+   camera inside the geometry (thin sliver behind a pole). Push out
+   through the NEAREST face (resolveMove's axis pass ejects by centre
+   side, which can throw her through a whole building), iterate for
+   overlapping colliders, and report whether she is clear. Pure. */
+export function depenetrate(x, z, r, colliders) {
+  var px = x, pz = z, clear = true;
+  for (var pass = 0; pass < 4; pass++) {
+    clear = true;
+    for (var i = 0; i < colliders.length; i++) {
+      var c = colliders[i];
+      if (px > c.minX - r && px < c.maxX + r && pz > c.minZ - r && pz < c.maxZ + r) {
+        var dl = px - (c.minX - r), dr = (c.maxX + r) - px;
+        var dn = pz - (c.minZ - r), ds = (c.maxZ + r) - pz;
+        var m = Math.min(dl, dr, dn, ds);
+        if (m === dl) px = c.minX - r; else if (m === dr) px = c.maxX + r;
+        else if (m === dn) pz = c.minZ - r; else pz = c.maxZ + r;
+        clear = false;
+      }
+    }
+    if (clear) break;
+  }
+  px = Math.max(-WORLD.half, Math.min(WORLD.half, px));
+  pz = Math.max(-WORLD.half, Math.min(WORLD.half, pz));
+  return { x: px, z: pz, clear: clear };
 }
 
 export function insideCafe(x, z) {
@@ -2317,8 +2346,20 @@ export function boot() {
     vx: 0, vz: 0, heading: WORLD.spawn.yaw, walkPhase: 0
   };
   var cam = { yaw: WORLD.spawn.yaw, pitch: 0.26, dist: 4.2 }; /* perf wave: closer start view (was pitch 0.32, dist 6.5) */
-  var _startCam = cameraDesired({ x: player.x, y: 1.6, z: player.z }, cam.yaw, cam.pitch, cam.dist);
-  camera.position.set(_startCam.x, Math.max(_startCam.y, 1.2), _startCam.z);
+  /* V31: a saved position inside/against a facade must not replay
+     embedded — depenetrate before first render, fall back to spawn
+     if overlapping colliders leave no clear spot. Then SNAP the boot
+     camera through the same collider clamp step() uses (current:null
+     = no lerp from a provisional/in-wall position). */
+  var _dep = depenetrate(player.x, player.z, 0.35, built.colliders);
+  if (_dep.clear) { player.x = _dep.x; player.z = _dep.z; }
+  else { player.x = WORLD.spawn.x; player.z = WORLD.spawn.z; }
+  var _bootCam = computeCameraPosition({
+    target: { x: player.x, y: 1.5, z: player.z }, yaw: cam.yaw, pitch: cam.pitch,
+    dist: cam.dist, current: null, lastGood: null, dt: 0.016,
+    raycast: null, colliders: built.colliders
+  });
+  camera.position.set(_bootCam.pos.x, _bootCam.pos.y, _bootCam.pos.z);
   jerica.position.set(player.x, 0, player.z);
   jerica.rotation.y = player.heading;
 
@@ -2349,6 +2390,7 @@ export function boot() {
     raycaster: new THREE.Raycaster(), tmpV: new THREE.Vector3(),
     save: save, moduleUpdates: [], p3: null, districtGroups: districtGroups, _cullTimer: 0
   };
+  if (_bootCam.lastGood) G._lastGoodCam = _bootCam.lastGood; /* V31: boot camera already collider-clamped */
 
   /* HUD wiring */
   el('hudBtn').addEventListener('click', function () { cycleHud(); });
@@ -2376,6 +2418,17 @@ export function boot() {
   el('startOver').addEventListener('click', function () {
     try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
     player.x = WORLD.spawn.x; player.z = WORLD.spawn.z; player.y = 0; player.vy = 0;
+    /* V31: snap the camera to the respawn instead of lerping across
+       the city (through facades) from wherever she was. */
+    try {
+      var _rsCam = computeCameraPosition({
+        target: { x: player.x, y: 1.5, z: player.z }, yaw: G.cam.yaw, pitch: G.cam.pitch,
+        dist: G.cam.dist, current: null, lastGood: null, dt: 0.016,
+        raycast: null, colliders: G.colliders
+      });
+      G.camera.position.set(_rsCam.pos.x, _rsCam.pos.y, _rsCam.pos.z);
+      if (_rsCam.lastGood) G._lastGoodCam = _rsCam.lastGood;
+    } catch (e) { /* camera snap is best-effort */ }
     G.foundCafe = false;
     /* V6: reset the whole save in place (same object the ctx shares, so
        modules see the reset) and re-apply Jerica's classic look. */

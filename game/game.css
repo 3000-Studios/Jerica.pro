@@ -412,3 +412,14 @@ body.big-text .hbtn { font-size: 1.02rem; }
   .toast { top:9.5rem; max-width:84vw; font-size:.9rem; }
   #hint { display:none; }
 }
+
+/* ---- V31 landscape HUD (retest 2026-12-16 1920x959) ----
+   Decorate (fixed right:12px bottom:12px, ~150x52) sat over the AIM
+   touch button (landscape cluster: centre 172px from right, 42px from
+   bottom, 50px — its right edge is 147px from the right, under
+   Decorate's left edge). Lift Decorate above the whole right-thumb
+   cluster (top row ends 198px from bottom); portrait keeps its V30
+   slot. fpsHud (bottom-right, ~90px tall) stays clear below it. */
+@media (orientation: landscape) {
+  #apt-decorate-toggle { right:.75rem !important; bottom:13rem !important; }
+}

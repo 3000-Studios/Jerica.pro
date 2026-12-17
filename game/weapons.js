@@ -343,12 +343,27 @@ export function init(ctx) {
         if (G.jerica) {
           worldRoot = new T.Group(); worldRoot.name = 'wxWorldModel';
           WEAPONS.forEach(function (w) {
-            var m = buildModel(w, 1.35);
+            var m = buildModel(w, 0.85); /* V31: was 1.35 — tip sat ~0.92 m ahead of her centre, straight through facades she stopped 0.35 m from */
             m.visible = false; worldById[w.id] = m; worldRoot.add(m);
           });
-          worldRoot.position.set(0.34, 1.02, 0.18);
-          worldRoot.rotation.y = Math.PI; /* barrels are built along -Z; PI flips them to her facing (+Z of the avatar group). (Coordinator fix: PI/2 pointed them out her left side.) */
-          G.jerica.add(worldRoot);
+          /* V31 (landscape retest 2026-12-16): the world model was fixed
+             to the avatar ROOT at (0.34,1.02,0.18), so it floated beside
+             her body/head, detached from her swinging hand, and poked
+             through walls. Parent it to the handR pivot (same anchor
+             phone.js uses) so it rides her hand; barrel angled
+             down-forward (rotation.x) so its forward reach
+             (~0.47 m tip x cos(0.9) = 0.29 m) stays inside the 0.35 m
+             collider radius. Fallback keeps the root anchor, lowered
+             and pulled back, if the rig has no hand pivot. */
+          var handR = (G.pivots && G.pivots.handR) || null;
+          if (handR) {
+            handR.add(worldRoot);
+            worldRoot.position.set(0, -0.03, 0.04);
+          } else {
+            G.jerica.add(worldRoot);
+            worldRoot.position.set(0.3, 0.78, 0.02);
+          }
+          worldRoot.rotation.set(0.9, Math.PI, 0); /* barrels built along -Z; PI flips to her facing (+Z), x pitches the muzzle down-forward */
         }
       } catch (e) { worldRoot = null; worldById = {}; }
       refreshModels();
@@ -425,6 +440,27 @@ export function init(ctx) {
             cam.lookAt(p.x + lx, headY + ly, p.z + lz);
           } catch (e) { /* camera override is best-effort */ }
         }
+      }
+      /* V31: world model hidden while ADS (the camera-attached
+         viewmodel replaces it; leaving both on showed a second gun
+         floating left of her head in first person). Near a wall ahead,
+         pitch the muzzle further down so the barrel cannot clip the
+         facade she is pressed against. */
+      if (worldRoot) {
+        try {
+          worldRoot.visible = !wantAds;
+          var pitchDown = 0.9;
+          if (!wantAds && G.player && G.colliders) {
+            var hd = G.player.heading || 0;
+            var tx = G.player.x + Math.sin(hd) * 0.55;
+            var tz = G.player.z + Math.cos(hd) * 0.55;
+            for (var ci = 0; ci < G.colliders.length; ci++) {
+              var cc = G.colliders[ci];
+              if (tx > cc.minX - 0.05 && tx < cc.maxX + 0.05 && tz > cc.minZ - 0.05 && tz < cc.maxZ + 0.05) { pitchDown = 1.45; break; }
+            }
+          }
+          worldRoot.rotation.x += (pitchDown - worldRoot.rotation.x) * Math.min(1, dt * 12);
+        } catch (e) { /* gun pose is cosmetic */ }
       }
       /* viewmodel: visible ONLY while aiming, sight post centred */
       if (vmRoot) {
