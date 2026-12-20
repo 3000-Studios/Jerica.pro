@@ -72,6 +72,7 @@
    multiplayer guest-id fix, plaza video resume on keydown/pointerdown,
    DAD mission talk-gated, U show/hide (nextHudMode). */
 import * as THREE from '/lib/three.module.min.js';
+import { createTreeKit } from './trees.js?v=34';
 import { createInput } from '/lib/jadon/jadon-input.js?v=26'; /* ?v=25 MEGA: touch-look fix (window pointerup/cancel, 1:1 feedLook) + GTA V buttons */
 import { gaitPose, applyGait, speedTo01, phaseRate, blinkAmount } from '/game/gait.js?v=1'; /* MEGA realistic-human gait */
 import { buildPerson } from '/lib/jadon/jadon-characters.js';
@@ -83,8 +84,8 @@ import * as ShopMod from '/game/shop.js?v=17'; /* JC-P4-02: dialog styles moved 
 import * as CustomizeMod from '/game/customize.js?v=17'; /* JC-P4-02: dialog styles moved to game.css */
 import * as DadMod from '/game/dad.js?v=18'; /* JC-P4-01 drag-gate + JC-P4-02 timer/countdown/FIRE button; JC-OVERHAUL T3 weapons hook in fire() + T4 health segment (?v=5) */
 import * as WeaponsMod from '/game/weapons.js?v=31'; /* JC-OVERHAUL T3 (re-integrated): CoD-class paintball weapons + ADS (dad fire() consults ctx.weapons) */
-import * as GraphicsMod from '/game/graphics.js?v=33' /* V33 graphics wave: presets Low..Auto, detail textures, golden hour, caustics */;
-import * as PhoneMod from '/game/phone.js?v=33'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
+import * as GraphicsMod from '/game/graphics.js?v=34' /* V33 graphics wave: presets Low..Auto, detail textures, golden hour, caustics */;
+import * as PhoneMod from '/game/phone.js?v=34'; /* JC-P4-02: dialog styles moved to game.css (?v=3: content differs from live ?v=2); JC-OVERHAUL T1 re-integrated: openSettings() + 🎮 Controls section */
 import * as ControlsMod from '/game/controls.js?v=26'; /* JC-OVERHAUL T1 (re-integrated): touch-controls polish + settings (ctx.controls) */
 import * as AbilitiesMod from '/game/abilities.js?v=17'; /* JC-OVERHAUL T2 (re-integrated): CoD abilities math (crouch/slide) */
 import * as StreetMod from '/game/street-combat.js?v=25'; /* Xbox controls: street movement + unarmed combat (input-layer.js spec); ?v=20 context-ownership guard */
@@ -116,14 +117,14 @@ import * as District3Mod from '/game/district3.js?v=17';
    Amusement Park, District 5 — Rainbow Residential Estates. Same
    wiring as T3: geometry in boot(), init(ctx) hooks with the rest. */
 import * as District4Mod from '/game/district4.js?v=17';
-import * as District5Mod from '/game/district5.js?v=32';
+import * as District5Mod from '/game/district5.js?v=34';
 /* JC-BUILD T4 (story campaign): the cutscene player + "The Night the
    Lights Went Out" — story defs register into missions.js below. */
 import * as CutsceneMod from '/game/cutscene.js?v=17';
 import * as StoryMod from '/game/story.js?v=17';
 /* JC-P4-00 full-city modules (absolute versioned paths — no import maps,
    no bare 'three'; CSP-safe like the three import above). */
-import * as DistrictsMod from '/game/districts.js?v=17';
+import * as DistrictsMod from '/game/districts.js?v=34';
 import * as PedsMod from '/game/peds.js?v=27';
 import * as TrafficMod from '/game/traffic.js?v=17';
 import * as CarsMod from '/game/cars.js?v=25'; /* JC-P4-02 rebase: Jeep display label renamed (content differs from live ?v=1) */
@@ -1039,11 +1040,19 @@ function awningTexture(c1, c2) {
 function grassTexture() {
   return canvasTex(256, 256, function (g) {
     var rng = mulberry32(7);
-    g.fillStyle = '#5da85f'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#55804a'; g.fillRect(0, 0, 256, 256);
+    for (var st = 0; st < 4; st++) { /* mowing stripes */
+      g.fillStyle = st % 2 ? 'rgba(255,255,230,0.07)' : 'rgba(10,30,8,0.09)';
+      g.fillRect(st * 64, 0, 64, 256);
+    }
     var i, greens = ['#54a058', '#67b468', '#4c9450', '#74bd6a', '#5da85f'];
     for (i = 0; i < 2600; i++) {
       g.fillStyle = greens[(rng() * greens.length) | 0];
-      g.fillRect(rng() * 256, rng() * 256, 3, 3);
+      g.fillRect(rng() * 256, rng() * 256, 1.6, 3 + rng() * 4);   /* blades, not confetti */
+    }
+    for (i = 0; i < 40; i++) { /* worn patches */
+      g.fillStyle = 'rgba(122,106,72,0.16)';
+      g.beginPath(); g.ellipse(rng()*256, rng()*256, 6+rng()*18, 4+rng()*9, rng()*3, 0, 7); g.fill();
     }
     for (i = 0; i < 26; i++) { /* clover / flower dots */
       g.fillStyle = rng() < 0.6 ? '#ff9ecf' : '#ffffff';
@@ -1092,11 +1101,22 @@ function sidewalkTexture(rx, ry) {
 function asphaltTexture(rx, ry) {
   return canvasTex(256, 256, function (g) {
     var rng = mulberry32(41);
-    g.fillStyle = '#2a2a38'; g.fillRect(0, 0, 256, 256);
+    /* 2026-12-19: the street was the darkest thing on screen — a black
+       void the player stood in, because the base was near-black and the
+       aggregate was 5% white. Real asphalt in daylight is mid grey
+       with visible stone in it. */
+    g.fillStyle = '#454552'; g.fillRect(0, 0, 256, 256);
     var i;
-    for (i = 0; i < 1800; i++) {
-      g.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.25)';
-      g.fillRect(rng() * 256, rng() * 256, 2, 2);
+    for (i = 0; i < 5200; i++) {
+      var t = rng();
+      g.fillStyle = t < 0.3 ? 'rgba(190,185,178,0.34)' : t < 0.62 ? 'rgba(34,34,42,0.36)'
+        : t < 0.86 ? 'rgba(140,136,144,0.30)' : 'rgba(110,100,92,0.4)';
+      g.fillRect(rng() * 256, rng() * 256, 1 + rng() * 2.4, 1 + rng() * 2);
+    }
+    for (i = 0; i < 9; i++) { /* tar seams + patched cuts */
+      g.fillStyle = 'rgba(26,26,34,0.34)';
+      if (rng() < 0.5) g.fillRect(rng() * 256, 0, 2 + rng() * 3, 40 + rng() * 180);
+      else g.fillRect(0, rng() * 256, 40 + rng() * 180, 2 + rng() * 3);
     }
     /* lane wear: two darker wheel tracks + faint centre sheen */
     g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(52, 0, 44, 256); g.fillRect(160, 0, 44, 256);
@@ -1354,35 +1374,94 @@ function signTexture(text, color) {
 }
 
 function skyTexture() {
-  return canvasTex(256, 256, function (g) {
-    var grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#274b8f');
-    grad.addColorStop(0.45, '#7fa8e0');
-    grad.addColorStop(0.72, '#ffb3d9');
-    grad.addColorStop(0.85, '#ffd9f2');
-    grad.addColorStop(1, '#2a1a3a');
-    g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
-    /* stars up high */
-    var rng = mulberry32(97);
-    var i;
-    for (i = 0; i < 40; i++) {
-      g.fillStyle = 'rgba(255,255,255,' + (0.4 + rng() * 0.6).toFixed(2) + ')';
-      g.fillRect(rng() * 256, rng() * 70, 2, 2);
+  /* 2026-12-19: the sky was a 256px gradient with blocky rectangles
+     stretched over a 1200 m dome, so every cloud was a visible
+     smudged bar. Wider canvas, a horizon that actually hazes, and
+     clouds built from many soft overlapping puffs with lit tops and
+     shaded bellies — still Jerica's pink, just believable. */
+  return canvasTex(1024, 512, function (g) {
+    var grad = g.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#2b4d8f');
+    grad.addColorStop(0.34, '#6f9ed4');
+    grad.addColorStop(0.56, '#a8c2e4');
+    grad.addColorStop(0.70, '#e3c3dc');
+    grad.addColorStop(0.79, '#f7cfe0');
+    grad.addColorStop(0.86, '#e8b8cc');
+    grad.addColorStop(1, '#4a3654');
+    g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
+    var rng = mulberry32(97), i, j;
+    function cloud(cx, cy, w, alpha) {
+      var puffs = 26;
+      for (j = 0; j < puffs; j++) {
+        var t = j / puffs, spread = Math.sin(t * Math.PI);
+        var x = cx + (t - 0.5) * w + (rng() - 0.5) * w * 0.12;
+        var y = cy + (rng() - 0.5) * w * 0.10 - spread * w * 0.05;
+        var r = w * (0.07 + spread * 0.10) * (0.7 + rng() * 0.6);
+        var rg = g.createRadialGradient(x, y - r * 0.35, r * 0.1, x, y, r);
+        rg.addColorStop(0, 'rgba(255,250,248,' + alpha + ')');
+        rg.addColorStop(0.55, 'rgba(250,226,238,' + alpha * 0.72 + ')');
+        rg.addColorStop(1, 'rgba(214,178,208,0)');
+        g.fillStyle = rg;
+        g.beginPath(); g.ellipse(x, y, r * 1.5, r * 0.72, 0, 0, 7); g.fill();
+      }
+      /* shaded belly */
+      var bg = g.createLinearGradient(0, cy, 0, cy + w * 0.16);
+      bg.addColorStop(0, 'rgba(150,118,166,0)');
+      bg.addColorStop(1, 'rgba(150,118,166,' + alpha * 0.30 + ')');
+      g.fillStyle = bg;
+      g.beginPath(); g.ellipse(cx, cy + w * 0.07, w * 0.46, w * 0.085, 0, 0, 7); g.fill();
     }
-    /* soft blocky sunset clouds */
-    for (i = 0; i < 9; i++) {
-      var cx = rng() * 256, cy = 120 + rng() * 90, w = 30 + rng() * 50;
-      g.fillStyle = 'rgba(255,217,242,0.35)';
-      g.fillRect(cx, cy, w, 8);
-      g.fillStyle = 'rgba(255,255,255,0.3)';
-      g.fillRect(cx + 8, cy - 6, w * 0.6, 7);
+    for (i = 0; i < 15; i++) {
+      var cy2 = 150 + rng() * 210;
+      cloud(rng() * 1024, cy2, 130 + rng() * 260, 0.55 + rng() * 0.4);
     }
+    for (i = 0; i < 9; i++) cloud(rng() * 1024, 90 + rng() * 90, 90 + rng() * 150, 0.35);
   });
 }
 
 /* ---------------- district construction ---------------- */
 function mat(color, rough) {
   return new THREE.MeshStandardMaterial({ color: color, roughness: rough == null ? 0.9 : rough, metalness: 0.05 });
+}
+
+var _roofTex = null, _roofMats = {};
+function roofMatFor(w, d) {
+  var key = Math.round(w) + 'x' + Math.round(d);
+  if (_roofMats[key]) return _roofMats[key];
+  if (!_roofTex) {
+    _roofTex = canvasTex(256, 256, function (g) {
+      var rng = mulberry32(51), i;
+      g.fillStyle = '#63605c'; g.fillRect(0, 0, 256, 256);
+      for (i = 0; i < 4; i++) {
+        g.fillStyle = ['#68645e', '#5e5b57', '#6c6862', '#605d59'][i];
+        g.fillRect(0, i * 64, 256, 64);
+      }
+      for (i = 0; i < 6600; i++) {
+        var t = rng();
+        g.fillStyle = t < 0.34 ? 'rgba(196,188,172,0.5)' : t < 0.7 ? 'rgba(70,66,60,0.55)' : 'rgba(140,132,118,0.45)';
+        g.fillRect(rng() * 256, rng() * 256, 1 + rng() * 2.2, 1 + rng() * 1.8);
+      }
+      for (i = 0; i < 16; i++) {
+        g.fillStyle = i % 2 ? 'rgba(38,36,32,0.18)' : 'rgba(96,88,70,0.16)';
+        g.beginPath(); g.ellipse(rng()*256, rng()*256, 12+rng()*40, 8+rng()*20, rng()*3, 0, 7); g.fill();
+      }
+      for (i = 0; i <= 4; i++) {
+        g.fillStyle = 'rgba(30,28,26,0.75)'; g.fillRect(0, i * 64 - 1, 256, 2);
+        g.fillStyle = 'rgba(210,202,188,0.28)'; g.fillRect(0, i * 64 + 1, 256, 3);
+        g.fillStyle = 'rgba(40,38,34,0.30)'; g.fillRect(0, i * 64 + 4, 256, 6);
+      }
+      for (i = 0; i < 8; i++) {
+        var x = rng()*256, y = rng()*256, pw = 12+rng()*26, ph = 9+rng()*18;
+        g.fillStyle = 'rgba(84,80,74,0.9)'; g.fillRect(x, y, pw, ph);
+        g.strokeStyle = 'rgba(28,26,24,0.65)'; g.lineWidth = 1.6; g.strokeRect(x, y, pw, ph);
+      }
+    });
+  }
+  var tex = _roofTex.clone(); tex.needsUpdate = true;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(Math.max(1, w / 6), Math.max(1, d / 6));   /* 6 m tile: seams every 1.5 m */
+  _roofMats[key] = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
+  return _roofMats[key];
 }
 
 export function buildDistrict() {
@@ -1462,6 +1541,40 @@ export function buildDistrict() {
     /* roof cap */
     var cap = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.6, 0.5, b.d + 0.6), trimMat);
     cap.position.set(b.x, b.h + 0.25, b.z); group.add(cap);
+    /* 2026-12-19: a real roof on top of the slab — membrane seams and
+       gravel at true scale, plus HVAC with fan cowls. Jerica flies and
+       climbs, so roofs are a surface she looks straight down at, and
+       they were bare dark boxes. */
+    (function () {
+      var roofPlane = new THREE.Mesh(new THREE.PlaneGeometry(b.w - 0.2, b.d - 0.2), roofMatFor(b.w, b.d));
+      roofPlane.rotation.x = -Math.PI / 2;
+      roofPlane.position.set(b.x, b.h + 0.515, b.z);
+      roofPlane.receiveShadow = true; roofPlane.name = 'roof-' + b.sign.toLowerCase().replace(/[^a-z]+/g, '-');
+      group.add(roofPlane);
+      var rr = mulberry32(Math.abs(Math.round(b.x * 31 + b.z * 17)) + 7);
+      var n = 2 + Math.floor(rr() * 3), i2;
+      for (i2 = 0; i2 < n; i2++) {
+        var bw = 1.4 + rr() * 2.2, bd = 1.2 + rr() * 1.8;
+        var bx = b.x + (rr() - 0.5) * Math.max(1, b.w - bw - 2.4);
+        var bz = b.z + (rr() - 0.5) * Math.max(1, b.d - bd - 2.4);
+        var unit = new THREE.Mesh(new THREE.BoxGeometry(bw, 1.05, bd),
+          new THREE.MeshStandardMaterial({ color: '#9aa0a8', roughness: 0.55, metalness: 0.55 }));
+        unit.position.set(bx, b.h + 1.04, bz); unit.castShadow = true; unit.receiveShadow = true;
+        group.add(unit);
+        var fr = Math.min(bw, bd) * 0.34;
+        var cowl = new THREE.Mesh(new THREE.CylinderGeometry(fr + 0.08, fr + 0.08, 0.2, 14),
+          new THREE.MeshStandardMaterial({ color: '#6e747c', roughness: 0.5, metalness: 0.6 }));
+        cowl.position.set(bx, b.h + 1.66, bz); cowl.castShadow = true; group.add(cowl);
+        var grille = new THREE.Mesh(new THREE.CylinderGeometry(fr, fr, 0.05, 14),
+          new THREE.MeshStandardMaterial({ color: '#24262c', roughness: 0.9 }));
+        grille.position.set(bx, b.h + 1.78, bz); group.add(grille);
+        if (rr() < 0.7) {
+          var vent = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.5, 8),
+            new THREE.MeshStandardMaterial({ color: '#8a9099', roughness: 0.45, metalness: 0.7 }));
+          vent.position.set(bx + bw / 2 + 0.6, b.h + 1.25, bz); vent.castShadow = true; group.add(vent);
+        }
+      }
+    })();
     if (b.tower) {
       /* two-step crown, inside the tower footprint, crystal on top */
       var crown1 = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.7, 2.0, b.d * 0.7), facadeMat(b));
@@ -1709,6 +1822,42 @@ export function buildDistrict() {
     s2.position.set(p[0], 1.1, p[1]); s2.castShadow = true; group.add(s2);
   });
 
+  /* 2026-12-19: Diamond Downtown had NO trees at all — the first frame
+     was asphalt, plaza and facades, which is most of why it read as a
+     model instead of a place. Blossom ornamentals line the streets
+     Jerica actually walks (her pink, in leaf form), oaks and elms fill
+     the open ground, each in a mulch pit with a stone ring. Spots are
+     checked against every building footprint, the cafe, both streets
+     and the cafe route, and they carry no colliders, so no path,
+     mission or camera clearance changes. */
+  (function () {
+    var kit = createTreeKit(THREE);
+    var pitMat = new THREE.MeshStandardMaterial({ color: '#3d2c1e', roughness: 1 });
+    var ringMat = new THREE.MeshStandardMaterial({ color: '#9a8ab0', roughness: 0.9 });
+    var spots = [
+      [-10.5,-28,'ornamental','blossom'],[-10.5,-16,'ornamental','blossom'],
+      [-10.5,16,'ornamental','blossom'],[-10.5,32,'ornamental','blossom'],
+      [10.5,-28,'ornamental','blossom'],[10.5,-16,'ornamental','blossom'],
+      [10.5,34,'ornamental','blossom'],
+      [-18,-10.5,'oak','leaf'],[17,-10.5,'oak','leaf2'],
+      [-14,40,'oak','leaf'],[16,41,'elm','leaf2'],[-44,-16,'elm','leaf2'],
+      [45,-10,'oak','leaf'],[-46,18,'oak','leaf2'],[47,16,'elm','leaf'],
+      [-20,-44,'pine','pine'],[20,-46,'pine','pine'],[-48,-38,'pine','pine'],
+      [48,-40,'oak','leaf'],[-38,40,'ornamental','blossom'],[40,38,'ornamental','blossom']
+    ];
+    spots.forEach(function (p, idx) {
+      var t = kit.tree(p[2], p[3], 0.92 + ((idx * 37) % 10) * 0.045);
+      t.position.set(p[0], 0, p[1]); t.rotation.y = idx * 1.71;
+      t.name = 'tree-' + p[2] + '-' + idx; group.add(t);
+      var pit = new THREE.Mesh(new THREE.CircleGeometry(1.15, 16), pitMat);
+      pit.rotation.x = -Math.PI / 2; pit.position.set(p[0], 0.035, p[1]);
+      pit.receiveShadow = true; group.add(pit);
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.09, 6, 18), ringMat);
+      ring.rotation.x = Math.PI / 2; ring.position.set(p[0], 0.06, p[1]);
+      ring.castShadow = true; ring.receiveShadow = true; group.add(ring);
+    });
+  })();
+
   return { group: group, solidMeshes: solidMeshes, colliders: colliders };
 }
 
@@ -1865,13 +2014,13 @@ function buildCafe(group, solidMeshes) {
      27.6), proud of the south face and BELOW the frame top from the
      southern approaches, double-sided, crossed north/south + east. */
   var beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.5, 2.2, 8, 12, 1, false),
-    new THREE.MeshBasicMaterial({ color: '#ff2bd1', transparent: true, opacity: 0.95, side: THREE.DoubleSide, fog: false })
+    new THREE.CylinderGeometry(0.42, 0.72, 8, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#ff5da2', transparent: true, opacity: 0.34, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending, depthWrite: false })
   );
   beam.position.set(11, 4.5, 27); beam.name = 'cafe-beam'; group.add(beam);
   var beamCore = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6, 0.9, 8, 8, 1, false),
-    new THREE.MeshBasicMaterial({ color: '#ffd9f2', transparent: true, opacity: 1, fog: false })
+    new THREE.CylinderGeometry(0.10, 0.16, 8, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#ffd9f2', transparent: true, opacity: 0.85, fog: false, blending: THREE.AdditiveBlending, depthWrite: false })
   );
   beamCore.position.set(11, 4.5, 27); beamCore.name = 'cafe-beam-core'; group.add(beamCore);
   var beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.9),
@@ -1889,8 +2038,8 @@ function buildCafe(group, solidMeshes) {
      north leg, at a 33° bearing in the spawn frame, with a
      west-facing 'CAFE THIS WAY' sign at eye level. Visual only,
      never in solidMeshes, never a collider. */
-  var pylon = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6, 0.6),
-    new THREE.MeshBasicMaterial({ color: '#ff2bd1', fog: false }));
+  var pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 6, 10),
+    new THREE.MeshStandardMaterial({ color: '#3a2a4a', roughness: 0.45, metalness: 0.6 }));  /* a real sign post, not a magenta pillar */
   pylon.position.set(8, 3, 18); pylon.name = 'cafe-pylon'; group.add(pylon);
   var pylonBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.7),
     new THREE.MeshStandardMaterial({ color: '#ff5da2', emissive: '#ff2bd1', emissiveIntensity: 1.6, roughness: 0.2 }));
@@ -1919,7 +2068,7 @@ function buildCafe(group, solidMeshes) {
   enterSign.name = 'cafe-sign-enter';
   group.add(enterSign);
   var doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(4, 2),
-    new THREE.MeshBasicMaterial({ color: '#ff2bd1', transparent: true, opacity: 0.9, fog: false }));
+    new THREE.MeshBasicMaterial({ color: '#ff5da2', transparent: true, opacity: 0.30, fog: false, blending: THREE.AdditiveBlending, depthWrite: false }));
   doorGlow.rotation.x = -Math.PI / 2;
   doorGlow.position.set(c.doorX, 0.06, c.minZ - 3.4);
   doorGlow.name = 'cafe-door-glow';
@@ -1940,9 +2089,16 @@ function buildCafe(group, solidMeshes) {
      are 2.1 m long on 1.8 m centres, so each overlaps the next — the
      route reads as a single line from spawn. Visual only, never in
      solidMeshes, never colliders. */
-  var ribbonMat = new THREE.MeshBasicMaterial({ color: '#ff2bd1', transparent: true, opacity: 0.9, fog: false });
+  /* 2026-12-19: the route was a 1.3 m solid magenta carpet at 90%
+     opacity — the single cheapest-looking thing in the first frame,
+     and it covered the street Jerica stands on. Same route, same
+     wayfinding job, now an inlaid light strip with a soft halo, the
+     way a real plaza guides you. */
+  var ribbonMat = new THREE.MeshBasicMaterial({ color: '#ff7fc0', transparent: true, opacity: 0.92, fog: false });
+  var haloMat = new THREE.MeshBasicMaterial({ color: '#ff2bd1', transparent: true, opacity: 0.12, fog: false, blending: THREE.AdditiveBlending, depthWrite: false });
   var ribbonPts = [[0.5, 24], [6, 22], [10, 22], [10, 12.5], [19.5, 11.2]];
-  var ribbonGeo = new THREE.BoxGeometry(1.3, 0.05, 2.1);
+  var ribbonGeo = new THREE.BoxGeometry(0.26, 0.04, 2.1);
+  var haloGeo = new THREE.BoxGeometry(0.62, 0.02, 2.1);
   (function () {
     var i, j, a, b, dx, dz, len, n, f;
     for (i = 0; i < ribbonPts.length - 1; i++) {
@@ -1957,11 +2113,15 @@ function buildCafe(group, solidMeshes) {
         seg.rotation.y = Math.atan2(dx, dz);
         seg.name = 'cafe-path-ribbon';
         group.add(seg);
+        var halo = new THREE.Mesh(haloGeo, haloMat);
+        halo.position.set(seg.position.x, 0.035, seg.position.z);
+        halo.rotation.y = seg.rotation.y; halo.name = 'cafe-path-halo';
+        group.add(halo);
       }
     }
   })();
   var mat2 = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6),
-    new THREE.MeshBasicMaterial({ color: '#ff2bd1', transparent: true, opacity: 0.9, fog: false }));
+    new THREE.MeshStandardMaterial({ color: '#7a2b5c', roughness: 0.95 }));   /* a welcome mat, not a light panel */
   mat2.rotation.x = -Math.PI / 2;
   mat2.position.set(c.doorX, 0.04, c.minZ - 1.6);
   mat2.name = 'cafe-door-mat';

@@ -1080,11 +1080,23 @@ function buildHud() {
     wrap.id = 'gfxQuality';
     wrap.setAttribute('role', 'group');
     wrap.setAttribute('aria-label', 'Graphics quality');
-    wrap.style.cssText = 'position:absolute;top:13rem;right:.75rem;z-index:30;display:flex;gap:.25rem;align-items:center;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end;max-width:min(92vw,340px);';
-    var label = document.createElement('span');
-    label.textContent = 'GFX';
-    label.style.cssText = 'color:#f4f8ff;font:800 .72rem system-ui,sans-serif;text-shadow:0 1px 3px #000;opacity:.85;';
+    /* 2026-12-19 eyes-on-phone: six permanent quality pills spanned the
+       whole phone width and sat under Decorate. A settings control is
+       not gameplay — it collapses to one small button and expands on
+       tap, then folds itself away again. */
+    wrap.style.cssText = 'position:absolute;top:13.2rem;right:.75rem;z-index:30;display:flex;gap:.25rem;align-items:center;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end;max-width:min(92vw,340px);';
+    var label = document.createElement('button');
+    label.type = 'button'; label.className = 'hbtn'; label.id = 'gfxToggle';
+    label.style.cssText = 'padding:.28rem .6rem;font-size:.72rem;min-height:36px;opacity:.92;';
+    label.setAttribute('aria-expanded', 'false');
+    label.setAttribute('aria-label', 'Graphics quality settings');
     wrap.appendChild(label);
+    state.gfxToggle = label;
+    label.addEventListener('click', function () {
+      state.gfxOpen = !state.gfxOpen;
+      label.setAttribute('aria-expanded', state.gfxOpen ? 'true' : 'false');
+      refreshHud();
+    });
     QUALITY_LEVELS.forEach(function (level) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -1094,7 +1106,7 @@ function buildHud() {
       b.style.cssText = 'padding:.3rem .45rem;font-size:.72rem;';
       b.title = 'Graphics: ' + QUALITY_LABEL[level];
       b.setAttribute('aria-label', 'Graphics quality ' + QUALITY_LABEL[level]);
-      b.addEventListener('click', function () { setQuality(level); });
+      b.addEventListener('click', function () { setQuality(level); state.gfxOpen = false; refreshHud(); });
       state.hudBtns[level] = b;
       wrap.appendChild(b);
     });
@@ -1106,9 +1118,11 @@ function buildHud() {
 
 function refreshHud() {
   try {
+    if (state.gfxToggle) state.gfxToggle.textContent = 'GFX ' + QUALITY_LABEL[state.quality] + (state.gfxOpen ? ' \u25b4' : ' \u25be');
     QUALITY_LEVELS.forEach(function (level) {
       var b = state.hudBtns[level];
       if (!b) return;
+      b.style.display = state.gfxOpen ? '' : 'none';
       var active = level === state.quality;
       b.setAttribute('aria-pressed', active ? 'true' : 'false');
       b.style.borderColor = active ? '#b6ff42' : '';

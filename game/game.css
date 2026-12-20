@@ -467,3 +467,17 @@ body.hud-clean #app > #gfxGolden { display: block !important; }
   .toast { animation: none; }
   .hbtn { transition: none; }
 }
+
+/* ---- V34 eyes-on-phone (2026-12-19) ----
+   From phone screenshots: the compass line overlapped the objective
+   stack, the coin counters duplicated each other a line apart, and
+   BUILD V33 took prime first-frame space. The build tag stays (Tim
+   verifies builds by it) but shrinks to a whisper; the stack gets
+   real gaps. */
+@media (orientation: portrait) {
+  #buildTag { font-size:.66rem; padding:.12rem .55rem; opacity:.85; letter-spacing:.06em; }
+  .hud--tl { gap:.42rem; }
+  .objective { line-height:1.32; }
+  #gfxQuality { bottom:14.6rem !important; }
+  #gfxQuality .hbtn { min-height:38px; }
+}

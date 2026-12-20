@@ -28,6 +28,7 @@
    buildDistrict5(T, H) is pure geometry + colliders; H carries
    jerica-game.js's shared helpers. init(ctx) only ticks the lamp
    glow with the day cycle. Everything guarded — never throws. */
+import { createTreeKit, shingleMaterial } from './trees.js?v=34';
 
 export var DISTRICT5 = { minX: -48, maxX: 48, minZ: -100, maxZ: -52, rowZ: -76 };
 export var NOVA_HOUSE = { minX: -18, maxX: -6, minZ: -93, maxZ: -83, doorX: -12, doorHalf: 1.1, face: 'south' };
@@ -177,7 +178,7 @@ export function buildDistrict5(T, H) {
     var fz = hse.z + face * 4.5;
     box(10, 4, 9, new T.MeshStandardMaterial({ map: H.plasterTexture(hse.color), roughness: 0.9 }),
       hse.x, 2, hse.z, 'house-' + hse.name.toLowerCase().replace(/[^a-z]+/g, '-'), true);
-    var roof = new T.Mesh(new T.ConeGeometry(7.6, 2.8, 4), std(hse.roof, 0.85));
+    var roof = new T.Mesh(new T.ConeGeometry(7.6, 2.8, 4), shingleMaterial(T, hse.roof));   /* shingles, not flat colour */
     roof.position.set(hse.x, 5.4, hse.z); roof.rotation.y = Math.PI / 4;
     roof.scale.set(1, 1, 0.88); roof.castShadow = true; group.add(roof);
     /* door + windows on the street face. V32 (retest 2026-12-16):
@@ -249,7 +250,7 @@ export function buildDistrict5(T, H) {
     wall(t, s.maxZ - s.minZ, s.maxX, cz);
     /* pitched roof instead of the café filler: two slabs + a ridge */
     [-1, 1].forEach(function (sgn) {
-      var slab = new T.Mesh(new T.BoxGeometry(7.6, 0.3, 6.4), trimMat);
+      var slab = new T.Mesh(new T.BoxGeometry(7.6, 0.3, 6.4), shingleMaterial(T, '#6a4a7a'));
       slab.position.set(cx + sgn * 3.1, h + 1.35, cz);
       slab.rotation.z = -sgn * 0.62; slab.castShadow = true; group.add(slab); solidMeshes.push(slab);
     });
@@ -306,10 +307,25 @@ export function buildDistrict5(T, H) {
     /* bench + tree */
     box(2.4, 0.12, 0.8, std('#8a5a3a', 0.85), 33.4, 0.55, -59, 'park-bench', false);
     box(2.4, 0.5, 0.15, std('#8a5a3a', 0.85), 33.4, 0.95, -59.35, null, false);
-    var trunk = new T.Mesh(new T.CylinderGeometry(0.22, 0.3, 1.8, 8), std('#8a5a3a', 0.9));
-    trunk.position.set(44.2, 0.9, -69.2); trunk.castShadow = true; group.add(trunk);
-    var canopy = new T.Mesh(new T.SphereGeometry(1.7, 12, 10), std('#4a9a4a', 0.9));
-    canopy.position.set(44.2, 3.0, -69.2); canopy.castShadow = true; group.add(canopy);
+    /* a park deserves more than one sphere on a stick */
+    var kit = createTreeKit(T);
+    [[44.2,-69.2,'oak','leaf',1.15],[33,-68,'ornamental','blossom',1],
+     [36.5,-58.5,'elm','leaf2',1.05],[45.5,-59,'ornamental','blossom',0.95],
+     [31.5,-62,'oak','leaf2',0.9]].forEach(function (p, i) {
+      var t = kit.tree(p[2], p[3], p[4]);
+      t.position.set(p[0], 0, p[1]); t.rotation.y = i * 2.1; group.add(t);
+    });
+  })();
+
+  /* street trees in the front yards — Rainbow Row was houses on bare lawn */
+  (function () {
+    var kit = createTreeKit(T);
+    [[-42,-82],[-30,-82],[6,-82],[18,-82],[30,-82],[42,-82],
+     [-38,-70],[-14,-70],[12,-70],[36,-70]].forEach(function (p, i) {
+      var t = kit.tree(i % 3 === 1 ? 'ornamental' : i % 3 === 2 ? 'elm' : 'oak',
+                       i % 3 === 1 ? 'blossom' : i % 2 ? 'leaf' : 'leaf2', 0.95 + (i % 4) * 0.08);
+      t.position.set(p[0], 0, p[1]); t.rotation.y = i * 1.37; group.add(t);
+    });
   })();
 
   /* ---- street lamps (day-cycle aware, District 4 convention) ---- */

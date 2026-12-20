@@ -26,6 +26,7 @@
    $0.00 spend. No external media — procedural only; a future media
    pass can wire MEDIA_SLOTS the way buildDistrict() does. */
 import * as THREE from '/lib/three.module.min.js';
+import { createTreeKit } from './trees.js?v=34';
 
 /* ---- coordinator hook numbers (see NOTES.md for the reasoning) ---- */
 export var WORLD_HALF = 500;   /* WORLD.half: 100 -> 500 */
@@ -882,12 +883,66 @@ function makeCaches(T3) {
   return { mat: mat, facadeMat: facadeMat, boxGeo: boxGeo, planeGeo: planeGeo, cylGeo: cylGeo, coneGeo: coneGeo, sphereGeo: sphereGeo };
 }
 
+/* Roof materials (2026-12-19). Membrane for flat roofs, asphalt
+   shingles in the house's own colour for pitched ones — both at real
+   scale, because Jerica climbs and flies over all of them. */
+var _membraneTex = null, _membraneMats = {}, _shingleMats = {};
+function membraneMat(T3, w, d) {
+  var key = Math.round(w) + 'x' + Math.round(d);
+  if (_membraneMats[key]) return _membraneMats[key];
+  if (!_membraneTex) _membraneTex = canvasTex(T3, 256, 256, function (g) {
+    var rng = mulberry32(51), i;
+    g.fillStyle = '#63605c'; g.fillRect(0, 0, 256, 256);
+    for (i = 0; i < 4; i++) { g.fillStyle = ['#68645e','#5e5b57','#6c6862','#605d59'][i]; g.fillRect(0, i*64, 256, 64); }
+    for (i = 0; i < 6600; i++) { var t = rng();
+      g.fillStyle = t<0.34?'rgba(196,188,172,0.5)':t<0.7?'rgba(70,66,60,0.55)':'rgba(140,132,118,0.45)';
+      g.fillRect(rng()*256, rng()*256, 1+rng()*2.2, 1+rng()*1.8); }
+    for (i = 0; i < 16; i++) { g.fillStyle = i%2?'rgba(38,36,32,0.18)':'rgba(96,88,70,0.16)';
+      g.beginPath(); g.ellipse(rng()*256,rng()*256,12+rng()*40,8+rng()*20,rng()*3,0,7); g.fill(); }
+    for (i = 0; i <= 4; i++) { g.fillStyle='rgba(30,28,26,0.75)'; g.fillRect(0,i*64-1,256,2);
+      g.fillStyle='rgba(210,202,188,0.28)'; g.fillRect(0,i*64+1,256,3);
+      g.fillStyle='rgba(40,38,34,0.30)'; g.fillRect(0,i*64+4,256,6); }
+  });
+  if (!_membraneTex) return new T3.MeshStandardMaterial({ color: '#63605c', roughness: 0.96 });
+  var tex = _membraneTex.clone(); tex.needsUpdate = true;
+  tex.wrapS = tex.wrapT = T3.RepeatWrapping;
+  tex.repeat.set(Math.max(1, w/6), Math.max(1, d/6));
+  _membraneMats[key] = new T3.MeshStandardMaterial({ map: tex, roughness: 0.96 });
+  return _membraneMats[key];
+}
+function shingleMat(T3, base) {
+  if (_shingleMats[base]) return _shingleMats[base];
+  var tex = canvasTex(T3, 256, 256, function (g) {
+    var rng = mulberry32(83), row, col, i;
+    g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+    var rh = 32, sw = 42;
+    for (row = 0; row < 8; row++) {
+      var off = row % 2 ? sw/2 : 0;
+      for (col = -1; col < 7; col++) {
+        var x = col*sw + off, y = row*rh;
+        g.fillStyle = shadeHex(base, 0.86 + rng()*0.3);
+        g.fillRect(x+1, y, sw-2, rh-3);
+        g.fillStyle = 'rgba(255,255,255,0.16)'; g.fillRect(x+1, y, sw-2, 3);
+        g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x, y+rh-4, sw, 4);
+        g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(x, y, 2, rh);
+      }
+    }
+    for (i = 0; i < 4200; i++) { var t = rng();
+      g.fillStyle = t<0.4?'rgba(230,222,208,0.35)':'rgba(20,16,14,0.35)';
+      g.fillRect(rng()*256, rng()*256, 1.6, 1.4); }
+  });
+  if (tex) { tex.wrapS = tex.wrapT = T3.RepeatWrapping; tex.repeat.set(3, 2); }
+  _shingleMats[base] = tex ? new T3.MeshStandardMaterial({ map: tex, roughness: 0.95 })
+                           : new T3.MeshStandardMaterial({ color: base, roughness: 0.95 });
+  return _shingleMats[base];
+}
+
 /* ---- mesh construction ---- */
 export function buildDistrictMeshes(scene, T3) {
   T3 = T3 || THREE;
   var group = new T3.Group(); group.name = 'districts';
   var C = makeCaches(T3);
-  var meshCount = 0;
+  var meshCount = 0, treeKit = null;
   function add(mesh) { group.add(mesh); meshCount++; return mesh; }
   function flat(w, d, x, z, y, material) {
     var m = new T3.Mesh(new T3.PlaneGeometry(w, d), material);
@@ -1017,9 +1072,32 @@ export function buildDistrictMeshes(scene, T3) {
       /* roof cap (trim) */
       var cap = new T3.Mesh(C.boxGeo(b.w + 0.6, 0.5, b.d + 0.6), C.mat(shadeHex(b.color, 0.55), 0.8));
       cap.position.set(x, b.h + 0.25, z); add(cap);
+      if (b.style !== 'house') {
+        /* membrane roof + HVAC: these were bare slabs seen from the air */
+        var rp = new T3.Mesh(new T3.PlaneGeometry(b.w - 0.2, b.d - 0.2), membraneMat(T3, b.w, b.d));
+        rp.rotation.x = -Math.PI / 2; rp.position.set(x, b.h + 0.515, z);
+        rp.receiveShadow = true; add(rp);
+        var rseed = Math.abs(Math.round(x * 17 + z * 29)) + 3;
+        var rr2 = mulberry32(rseed);
+        for (var hi = 0; hi < 2 + Math.floor(rr2() * 2); hi++) {
+          var hw2 = 1.4 + rr2() * 2, hd2 = 1.2 + rr2() * 1.6;
+          var hx2 = x + (rr2() - 0.5) * Math.max(1, b.w - hw2 - 2.4);
+          var hz2 = z + (rr2() - 0.5) * Math.max(1, b.d - hd2 - 2.4);
+          var hu = new T3.Mesh(C.boxGeo(Math.round(hw2*2)/2, 1.05, Math.round(hd2*2)/2),
+            new T3.MeshStandardMaterial({ color: '#9aa0a8', roughness: 0.55, metalness: 0.55 }));
+          hu.position.set(hx2, b.h + 1.04, hz2); hu.castShadow = true; add(hu);
+          var hfr = Math.min(hw2, hd2) * 0.34;
+          var hc = new T3.Mesh(new T3.CylinderGeometry(hfr + 0.08, hfr + 0.08, 0.2, 12),
+            new T3.MeshStandardMaterial({ color: '#6e747c', roughness: 0.5, metalness: 0.6 }));
+          hc.position.set(hx2, b.h + 1.66, hz2); add(hc);
+          var hg = new T3.Mesh(new T3.CylinderGeometry(hfr, hfr, 0.05, 12),
+            new T3.MeshStandardMaterial({ color: '#24262c', roughness: 0.9 }));
+          hg.position.set(hx2, b.h + 1.78, hz2); add(hg);
+        }
+      }
       if (b.style === 'house') {
         /* pitched pyramid roof */
-        var roof = new T3.Mesh(C.coneGeo(Math.max(b.w, b.d) * 0.72, 3, 4), C.mat(shadeHex(b.color, 0.6), 0.9));
+        var roof = new T3.Mesh(C.coneGeo(Math.max(b.w, b.d) * 0.72, 3, 4), shingleMat(T3, shadeHex(b.color, 0.62)));
         roof.position.set(x, b.h + 0.5 + 1.5, z); roof.rotation.y = Math.PI / 4;
         roof.castShadow = true; add(roof);
       } else if (b.h >= 18) {
@@ -1056,14 +1134,26 @@ export function buildDistrictMeshes(scene, T3) {
         m.castShadow = true;
         return add(m);
       }
-      if (p.kind === 'tree' || p.kind === 'pine') {
-        propMesh(C.cylGeo(0.22, 0.3, 1.8, 8), trunk, x, 0.9, z);
-        if (p.kind === 'tree') propMesh(C.sphereGeo(1.9, 10), leaf, x, 2.9, z);
-        else propMesh(C.coneGeo(1.7, 4.6, 10), pineLeaf, x, 3.6, z);
-      } else if (p.kind === 'palm') {
-        propMesh(C.cylGeo(0.18, 0.26, 4.2, 8), trunk, x, 2.1, z);
-        var crown = propMesh(C.sphereGeo(1.7, 10), C.mat('#4aa84a', 1), x, 4.4, z);
-        crown.scale.y = 0.45;
+      if (p.kind === 'tree' || p.kind === 'pine' || p.kind === 'palm') {
+        /* 2026-12-19: district trees were a smooth sphere (or a cone,
+           or a squashed sphere for palms) on a plain cylinder, all the
+           same size in every district. Shared species geometry now,
+           varied by position so a row never repeats, blossom mixed
+           through the residential districts. */
+        if (!treeKit) treeKit = createTreeKit(T3);
+        var seed = Math.abs(Math.round(x * 13 + z * 7));
+        var kind = p.kind === 'pine' ? 'pine' : p.kind === 'palm' ? 'elm'
+          : ['oak', 'ornamental', 'elm', 'oak'][seed % 4];
+        var matName = kind === 'pine' ? 'pine'
+          : kind === 'ornamental' && seed % 3 !== 0 ? 'blossom'
+          : seed % 2 ? 'leaf' : 'leaf2';
+        var tree = treeKit.tree(kind, matName, 0.9 + (seed % 9) * 0.07);
+        tree.position.set(x, 0, z); tree.rotation.y = seed * 0.83;
+        group.add(tree); meshCount += 2;
+        var pit = new T3.Mesh(new T3.CircleGeometry(1.3, 14),
+          new T3.MeshStandardMaterial({ color: '#3d2c1e', roughness: 1 }));
+        pit.rotation.x = -Math.PI / 2; pit.position.set(x, 0.03, z);
+        pit.receiveShadow = true; add(pit);
       } else if (p.kind === 'umbrella') {
         propMesh(C.cylGeo(0.07, 0.07, 2.2, 6), postMat, x, 1.1, z);
         propMesh(C.coneGeo(1.7, 0.9, 10), C.mat(p.color || '#ff5da2', 0.9), x, 2.6, z);

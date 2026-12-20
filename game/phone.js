@@ -819,7 +819,7 @@ function renderCustomizeTab() {
 
 function renderSettingsTab() {
   _content.appendChild(h3('⚙️ Settings'));
-  _content.appendChild(note('BUILD V33')); /* V32: testers verify build in Options */
+  _content.appendChild(note('BUILD V34')); /* V32: testers verify build in Options */
   /* Sync local mirrors from live state so reopening the phone never
      shows a stale quality / SFX choice (JC-BUILD T1 audit). */
   try { if (_ctx && typeof _ctx.getQuality === 'function') _quality = _ctx.getQuality(); } catch (e) { /* keep last */ }
