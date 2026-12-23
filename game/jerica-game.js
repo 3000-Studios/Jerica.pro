@@ -73,6 +73,7 @@
    DAD mission talk-gated, U show/hide (nextHudMode). */
 import * as THREE from '/lib/three.module.min.js';
 import { createTreeKit } from './trees.js?v=34';
+import { attachZoom, dampZoom } from './camera-zoom.js?v=1'; /* Roblox-style pinch/scroll camera zoom */
 import { createInput } from '/lib/jadon/jadon-input.js?v=26'; /* ?v=25 MEGA: touch-look fix (window pointerup/cancel, 1:1 feedLook) + GTA V buttons */
 import { gaitPose, applyGait, speedTo01, phaseRate, blinkAmount } from '/game/gait.js?v=1'; /* MEGA realistic-human gait */
 import { buildPerson } from '/lib/jadon/jadon-characters.js';
@@ -2567,6 +2568,7 @@ export function boot() {
 
   /* input: Jadon's proven unified input (keyboard + mouse + touch + pad) */
   var input = createInput(stage, { autoLock: true });
+  try { attachZoom(stage, cam); } catch (e) { /* zoom is additive */ }
   stage.addEventListener('click', function () {
     if (!input.isTouch && !input.locked) { try { input.lockPointer(); } catch (e) { /* ignore */ } }
     resumeVideos(); /* JC-P3-05: a click is a gesture — resume any video the autoplay policy blocked at boot */
@@ -3171,7 +3173,7 @@ function step() {
     target: _target, yaw: _camYaw, pitch: G.cam.pitch,
     /* V29: portrait pullback — at dist 4.2 on a tall phone Jerica filled
        the frame height and her head sat under the top HUD/GFX pill. */
-    dist: G.cam.dist * (G.camera.aspect < 0.8 ? 1.45 : (G.camera.aspect < 1 ? 1.2 : 1)),
+    dist: (G.cam.dist = dampZoom(G.cam.dist, G.cam.distTarget || G.cam.dist, dt)) * (G.camera.aspect < 0.8 ? 1.45 : (G.camera.aspect < 1 ? 1.2 : 1)),
     colliders: G.colliders,
     current: { x: G.camera.position.x, y: G.camera.position.y, z: G.camera.position.z },
     lastGood: G._lastGoodCam || null, dt: dt,
